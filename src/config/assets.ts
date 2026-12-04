@@ -15,6 +15,65 @@ export function isMapKey(value: string): value is MapKey {
 // tiledName = nombre del tileset dentro del mapa de Tiled; key = clave de la textura en Phaser
 export const TILESET = { key: 'tileset', url: 'assets/images/tileset.png', tiledName: 'tileset' } as const;
 
+// Hoja de sprites: rejilla de frames del mismo tamaño. Cada animación ocupa una fila y usa los primeros
+// `frames` de esa fila; así alargar una animación no desplaza los índices de las demás
+export interface SpritesheetConfig {
+  key: string;
+  url: string;
+  frameWidth: number;
+  frameHeight: number;
+  // Frames por fila (ancho de la imagen / frameWidth)
+  columns: number;
+}
+
+export interface SheetAnimation {
+  row: number;
+  frames: number;
+  frameRate: number;
+  // -1 = en bucle, 0 = una sola vez (se queda en el último frame)
+  repeat: number;
+}
+
+// Clave global de una animación: "<hoja>-<nombre>", p. ej. "player-run"
+export function animationKey(sheetKey: string, name: string): string {
+  return `${sheetKey}-${name}`;
+}
+
+function animationKeys<Name extends string>(sheetKey: string, animations: Record<Name, SheetAnimation>) {
+  const keys = {} as Record<Name, string>;
+  for (const name of Object.keys(animations) as Name[]) keys[name] = animationKey(sheetKey, name);
+  return keys;
+}
+
+// Frame de 48x48 con el personaje (24x40) centrado: el margen deja sitio al arma, al dash y a las poses
+export const PLAYER_SHEET = {
+  key: 'player',
+  url: 'assets/images/player.png',
+  frameWidth: 48,
+  frameHeight: 48,
+  columns: 8,
+} as const satisfies SpritesheetConfig;
+
+export type PlayerAnimation = 'idle' | 'run' | 'jump' | 'fall' | 'dash' | 'attack' | 'hurt';
+
+// Duraciones de dash (150 ms) y ataque (100 ms) = frames / frameRate, para que la animación acabe con la acción
+export const PLAYER_ANIMATIONS: Record<PlayerAnimation, SheetAnimation> = {
+  idle: { row: 0, frames: 4, frameRate: 6, repeat: -1 },
+  run: { row: 1, frames: 6, frameRate: 12, repeat: -1 },
+  jump: { row: 2, frames: 2, frameRate: 10, repeat: 0 },
+  fall: { row: 3, frames: 2, frameRate: 8, repeat: -1 },
+  dash: { row: 4, frames: 3, frameRate: 20, repeat: 0 },
+  attack: { row: 5, frames: 3, frameRate: 30, repeat: 0 },
+  hurt: { row: 6, frames: 2, frameRate: 10, repeat: 0 },
+};
+
+export const PLAYER_ANIMS = animationKeys(PLAYER_SHEET.key, PLAYER_ANIMATIONS);
+
+// Hojas que carga PreloadScene, cada una con sus animaciones
+export const SPRITESHEETS: readonly { sheet: SpritesheetConfig; animations: Record<string, SheetAnimation> }[] = [
+  { sheet: PLAYER_SHEET, animations: PLAYER_ANIMATIONS },
+];
+
 export const SFX = {
   JUMP: 'sfx-jump',
   DASH: 'sfx-dash',

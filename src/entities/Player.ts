@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
+import { PLAYER_SHEET, PLAYER_ANIMS } from '../config/assets';
 
-const TEXTURE_KEY = 'player';
-const WIDTH = 24;
-const HEIGHT = 40;
+// Tamaño del cuerpo de colisión (el frame del spritesheet es mayor; ver applyBodySize)
+const BODY_WIDTH = 24;
+const BODY_HEIGHT = 40;
 
 const MOVE_SPEED = 220;
 const JUMP_VELOCITY = -480;
@@ -106,15 +107,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   // health: vida inicial (al cambiar de zona se conserva la que tenía; por defecto, la máxima)
   constructor(scene: Phaser.Scene, x: number, y: number, health = MAX_HEALTH) {
-    Player.createPlaceholderTexture(scene);
-    super(scene, x, y, TEXTURE_KEY);
+    super(scene, x, y, PLAYER_SHEET.key);
     this.currentHealth = Phaser.Math.Clamp(health, 1, MAX_HEALTH);
 
     // Registrar el sprite en la escena (render + update) y en el motor de físicas
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
+    this.applyBodySize();
     this.setCollideWorldBounds(true);
+    this.play(PLAYER_ANIMS.idle);
 
     // Zona de impacto visible: solo se muestra mientras dura el ataque
     this.attackHitbox = scene.add
@@ -132,23 +134,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     };
   }
 
-  // Textura temporal generada por código hasta que tengamos sprites reales
-  private static createPlaceholderTexture(scene: Phaser.Scene): void {
-    if (scene.textures.exists(TEXTURE_KEY)) return;
-
-    const g = scene.make.graphics({ x: 0, y: 0 }, false);
-    g.fillStyle(0x4fc3f7);
-    g.fillRect(0, 0, WIDTH, HEIGHT);
-    g.fillStyle(0xffffff);
-    g.fillRect(WIDTH - 9, 8, 5, 5); // "ojo" para ver hacia dónde mira
-    g.generateTexture(TEXTURE_KEY, WIDTH, HEIGHT);
-    g.destroy();
+  // El body no mide lo que el frame: se ajusta al personaje y se centra en el frame.
+  // Centrado, su centro coincide con (x, y) del sprite, así que spawns, hitbox de ataque y efectos
+  // siguen usando x/y igual que antes; y como el margen es simétrico, setFlipX no desplaza el body
+  private applyBodySize(): void {
+    this.body.setSize(BODY_WIDTH, BODY_HEIGHT, false);
+    this.body.setOffset((this.width - BODY_WIDTH) / 2, (this.height - BODY_HEIGHT) / 2);
   }
 
   preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
-    if (this.isDead) return;
+    if (!this.isDead) this.updateControls(time);
+    this.updateAnimation(time);
+  }
 
+  private updateControls(time: number): void {
     // Leer las pulsaciones una vez por frame, siempre: JustDown/JustUp se "consumen" al consultarlos,
     // así una pulsación hecha durante el dash no se dispara de golpe cuando termina
     const jumpPressed = Phaser.Input.Keyboard.JustDown(this.keys.jump);
@@ -182,7 +182,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   getAttackHitbox(): Phaser.Geom.Rectangle | null {
     if (!this.isAttacking) return null;
 
-    const centerX = this.x + this.attackDirection * (WIDTH / 2 + ATTACK_WIDTH / 2);
+    const centerX = this.x + this.attackDirection * (BODY_WIDTH / 2 + ATTACK_WIDTH / 2);
     return new Phaser.Geom.Rectangle(
       centerX - ATTACK_WIDTH / 2,
       this.y - ATTACK_HEIGHT / 2,
@@ -385,6 +385,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // La zona de impacto acompaña al jugador mientras dura el ataque
     const hitbox = this.getAttackHitbox()!;
     this.attackHitbox.setPosition(hitbox.centerX, hitbox.centerY);
+  }
+
+  // Solo lee el estado, no lo cambia: las animaciones nunca alteran la física ni el control
+  private updateAnimation(time: number): void {
+    const key = this.pickAnimation(time);
+    // Comparar con la animación actual (y no usar play(key, true)): una animación sin bucle que ya
+    // terminó deja de estar "playing" y play(key, true) la reiniciaría cada frame
+    if (this.anims.currentAnim?.key !== key) this.play(key);
+  }
+
+  private pickAnimation(time: number): string {
+    if (this.isDead || time < this.hurtUntil) return PLAYER_ANIMS.hurt;
+    if (this.isDashing) return PLAYER_ANIMS.dash;
+    if (this.isAttacking) return PLAYER_ANIMS.attack;
+    if (!this.isOnGround()) return this.body.velocity.y < 0 ? PLAYER_ANIMS.jump : PLAYER_ANIMS.fall;
+    return this.body.velocity.x !== 0 ? PLAYER_ANIMS.run : PLAYER_ANIMS.idle;
   }
 
   private updateDamageFeedback(time: number): void {

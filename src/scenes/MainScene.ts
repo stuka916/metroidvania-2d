@@ -260,7 +260,8 @@ export class MainScene extends Phaser.Scene {
   private setupPlayerEvents(): void {
     const player = this.player;
     const playAtPlayer = (key: SfxKey, detune = 0) => this.sfx.play(key, { x: player.x, detune });
-    const feetY = () => player.y + player.displayHeight / 2;
+    // Pies = borde inferior del body (el frame del sprite tiene margen por debajo)
+    const feetY = () => player.body.bottom;
     const facing = () => (player.flipX ? -1 : 1);
 
     player.on(PlayerEvents.HEALTH_CHANGED, (health: number) => this.healthHud.setHealth(health));
@@ -360,7 +361,9 @@ export class MainScene extends Phaser.Scene {
     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
     // quedaría "pendiente" y se dispararía al llegar a ella
     const interactPressed = Phaser.Input.Keyboard.JustDown(this.interactKey);
-    const playerBounds = this.player.getBounds();
+    // Body y no getBounds(): el frame del sprite es más grande que el personaje
+    const { x, y, width, height } = this.player.body;
+    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
 
     for (const door of this.doors) {
       const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, door.getBounds());

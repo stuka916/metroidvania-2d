@@ -1,0 +1,455 @@
+diff --git a/public/assets/images/player.png b/public/assets/images/player.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f597e9466ea6d7dae14c83ceb4530a249c2cda73
+GIT binary patch
+literal 2556
+zcmcImdrVVj6#v><$}C-(nLr0pncFfI1tsAjLU}D{bbvzzh0)?vm`d%Gsl3WXv1sB%
+z6BwF7fj#6U6rE5&rB`cwfT4gwSzAgOBG6hPmQs4*wkrxw0y5{^ANSt#{+)Ba@0{F|
+zAwhwp`5(;(0Fc(N3-}5E3}kvj%*{-aYJJHW0NxX>5AfZ5Bv;+(TVc2D1D{QeDn{@R
+zx1xqV>mV=5O!PgmiA?i@p;kVc*V}N{HsN&E@2;}2Yu2k`KS@RAnZf`tH1MFPi*4*t
+zXLk+j!6*m87VE@%)ZwB5(y9pWm(mz0l6Fi<4i~T$1qiO4M|Cfrrs5{#4z7ZRbCB-#
+zr`LcI4YMiGc2Sw-(~KtlW9)|l>zC{3(O`fN829t6eXbkl<E|LSgyn72N;V4nY6%zV
+zG*$?TQHjZRn^R##izECOmD7;EQOqAqp^b?K#B^mwMA<(UG)Jwks-Aam^0ifylO!rN
+z8nlKr0$OkheKCq?506o{3VaZ)YH-BmB0FtZCGJwkgrnF2F;5^BRU-IS9zB(xAFU<+
+zN*5TIG@;UZoq&yYvN>J{J>)%@Tru5<s?ew8gqap?PG{ICauu~Gn}Qm-k4Nqv?lml5
+z3wfIIVCyoj&4Dn}|1DFUBalLq!`t6A)?^TQDEm{5@wygn+4rf9nQM6MV>GI|UgA;R
+zNsYRXt!ek~7=e}_)11Y_E5d;|(OhcJ+Qss|3~KO1#ddPE6jx!<6lewb3{0fTVP6uQ
+zeM5g2tFUr}_Ijnqk!x1FQ?~)xQ9P?Wqf(6tGwWMIgd!?Ih1Rm#OVOZ6-icumt>7yA
+zo7IF!N^YhjVBVMxy06we!U_&-tK(~<w02>GJv*u+ZHNj<r!<k5c)Co7nLK6Qqx}o8
+zH6;@hf;&}0Zce1Z=MYdnCzG(-z5WgsoT$-YYy4)nPuLByA6-2lzyp~i&l+BcU~WGo
+z#9pT|Hl{%BWB(_!vS;FqM9B!|XC>~6oa}tT+ed|hZ)Ra`1ANU=;;VQ5B^}kv?=l`q
+z>UB%;2K9yYrWG)2gxO+qDW?Z70r0VDaa1(V4$q|&Q1unE{TRSM)Q4vsXG5#BnC*iE
+zn^0<j_FXXfg5;DjxlT!={lPx&0#025jzDq25fFi?U>FOS4cJNm{dD=w#4o!tMHqTs
+zc1Q82MWF{fiSdx*u-VJM$~Jt5(6W?UC?PpsiZ<UO3Q?Q=*x{UB8dH1-w_%@+UzoR0
+zN;4w-JG^F+<B%LkT+=I(Ick9yE4m6lR4#9&u;aP(7Sx^yMrk}dF3-kKY6a^e)qDc;
+z@gD#FCwOO%b!DCK0$Waq)}oEcI7#v^PUP%ytGqRlfY7Crs*h@W4*vDGnB>8(E#nPO
+z%f?6G<KzAGbKVl?^on@SRn){kw1UqX#iF*Rp<gr~)}`V12oFlJqm+q|0}eYe!*yw&
+zx>^(}DW$W3Sq@Ju;5)q4>GHk2yzWg^w&u&oq7}pf3F%gLMiHKY0l}kkOH`*TGs+f9
+zc&)~bjoC=r=R^h@+74jzxBCLOT~kv#br8T<rFL>~$}f_=KQGR9O|K?PnpP0!UzE%}
+z;Awd!u0Kl@$|M}ECgnX#Xi)n!R~LqQ2iGn#m$=3^^eyG%e5ITq{o39`i~G-~J>w3%
+zP8%z2UOF8jhSL=2-B%mvX*sMc)Wk{?<e_oKD&q!_6N3o{RzQ|z>OnYQg<3%-0{-%P
+zV!yk{OY&B^%|xFpuoCWbqIcEn&?mIRzda5^_4iyN3m1jo{5My7#vr`x>~n&v$rOz1
+zU;IWy?GO&hSZ2_JI2*2Q6JXVmga?Hb5X6r@!gR;M1FjY#QVekK<aF0|TYw^|^IErD
+zj3VBa)8~?6S_n`?$KMi;3&>^82&XyklKjZCXS(z3rf-P+dgqlrgQ>^^sjfaB?Hk4g
+hyqo3xqIrrI0r)OSdvA1E%Z&-i`Y(b4D*PBn{{k#y)PDc~
+
+literal 0
+HcmV?d00001
+
+diff --git a/scripts/generate-placeholder-assets.mjs b/scripts/generate-placeholder-assets.mjs
+index ff3a3c2..4441b48 100644
+--- a/scripts/generate-placeholder-assets.mjs
++++ b/scripts/generate-placeholder-assets.mjs
+@@ -1,11 +1,12 @@
+ // Genera recursos provisionales para el prototipo (sin dependencias, solo Node):
+ //   - public/assets/images/tileset.png        → 4 baldosas de 32x32
++//   - public/assets/images/player.png         → spritesheet del jugador (frames de 48x48, una fila por animación)
+ //   - public/assets/tilemaps/level1.json      → mapas en formato Tiled JSON (ábrelos y edítalos con Tiled)
+ //   - public/assets/tilemaps/level2.json
+ //   - public/assets/audio/*.wav               → efectos de sonido estéreo sintetizados
+ //
+-// Uso: npm run assets:generate            (no sobrescribe los mapas que ya existen)
+-//      npm run assets:generate -- --force (regenera también los mapas)
++// Uso: npm run assets:generate            (no sobrescribe los mapas ni el spritesheet que ya existen)
++//      npm run assets:generate -- --force (regenera también los mapas y el spritesheet)
+ 
+ import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+ import { deflateSync } from 'node:zlib';
+@@ -123,6 +124,114 @@ function generateTileset() {
+   return { width, count };
+ }
+ 
++// ───────────────────────────── Spritesheet del jugador (PNG) ─────────────────────────────
++
++// Debe coincidir con PLAYER_SHEET y PLAYER_ANIMATIONS de src/config/assets.ts: una fila por animación
++const PLAYER_FRAME = 48;
++const PLAYER_COLUMNS = 8;
++const PLAYER_ROWS = ['idle', 'run', 'jump', 'fall', 'dash', 'attack', 'hurt'];
++// Cuerpo de 24x40 centrado en el frame (igual que el body de colisión del Player)
++const BODY = { x: 12, y: 4, w: 24, h: 40 };
++
++const COLORS = {
++  body: [79, 195, 247, 255],
++  legs: [2, 119, 189, 255],
++  eye: [255, 255, 255, 255],
++  hurt: [239, 83, 80, 255],
++  hurtLegs: [183, 28, 28, 255],
++  slash: [255, 255, 255, 255],
++  streak: [255, 241, 118, 140],
++};
++
++// Pose de un frame. Todo mira a la derecha: el juego voltea el sprite con setFlipX
++//   bob: baja el torso · stretch: estira (+) o aplasta (-) el torso por arriba · lean: desplaza el torso
++//   legs: desplazamiento [x, y] de cada pierna · slash: largo del arma · streak: estela del dash
++const PLAYER_POSES = {
++  idle: [{ bob: 0 }, { bob: 1 }, { bob: 2 }, { bob: 1 }],
++  run: [
++    { lean: 2, legs: [[-4, 0], [4, -2]] },
++    { lean: 2, bob: 1, legs: [[-2, 0], [2, 0]] },
++    { lean: 2, legs: [[0, -2], [0, 0]] },
++    { lean: 2, legs: [[4, -2], [-4, 0]] },
++    { lean: 2, bob: 1, legs: [[2, 0], [-2, 0]] },
++    { lean: 2, legs: [[0, 0], [0, -2]] },
++  ],
++  jump: [{ stretch: 3, legs: [[1, -4], [-1, -4]] }, { stretch: 2, legs: [[1, -6], [-1, -6]] }],
++  fall: [{ stretch: -1, legs: [[-3, 0], [3, 0]] }, { stretch: -2, legs: [[-4, 0], [4, 0]] }],
++  dash: [
++    { lean: 4, stretch: -4, streak: 6, legs: [[-4, -3], [0, -3]] },
++    { lean: 5, stretch: -5, streak: 11, legs: [[-5, -3], [0, -3]] },
++    { lean: 3, stretch: -3, streak: 5, legs: [[-3, -2], [0, -2]] },
++  ],
++  attack: [
++    { lean: -1, slash: 4 },
++    { lean: 3, slash: 12, legs: [[-3, 0], [3, 0]] },
++    { lean: 2, slash: 8, legs: [[-2, 0], [2, 0]] },
++  ],
++  hurt: [
++    { lean: -3, stretch: -2, hurt: true },
++    { lean: -2, stretch: -1, hurt: true },
++  ],
++};
++
++function generatePlayerSpritesheet() {
++  const path = 'images/player.png';
++  // Igual que los mapas: si ya hay un spritesheet (quizá dibujado a mano) no se pisa
++  if (existsSync(join(ASSETS, path)) && !FORCE) {
++    console.log(`  – ${path} ya existe (usa --force para regenerarlo)`);
++    return;
++  }
++
++  const width = PLAYER_FRAME * PLAYER_COLUMNS;
++  const height = PLAYER_FRAME * PLAYER_ROWS.length;
++  const pixels = Buffer.alloc(width * height * 4); // todo transparente
++
++  // Rectángulo en coordenadas del frame (col, row), recortado a los bordes del frame
++  const fillRect = (col, row, x, y, w, h, [r, g, b, a]) => {
++    for (let py = Math.max(0, y); py < Math.min(PLAYER_FRAME, y + h); py++) {
++      for (let px = Math.max(0, x); px < Math.min(PLAYER_FRAME, x + w); px++) {
++        const i = ((row * PLAYER_FRAME + py) * width + col * PLAYER_FRAME + px) * 4;
++        pixels[i] = r;
++        pixels[i + 1] = g;
++        pixels[i + 2] = b;
++        pixels[i + 3] = a;
++      }
++    }
++  };
++
++  const LEG_W = 8;
++  const LEG_H = 12;
++  const feetY = BODY.y + BODY.h;
++
++  PLAYER_ROWS.forEach((name, row) => {
++    PLAYER_POSES[name].forEach((pose, col) => {
++      const { bob = 0, stretch = 0, lean = 0, legs = [[0, 0], [0, 0]], slash = 0, streak = 0, hurt = false } = pose;
++      const bodyColor = hurt ? COLORS.hurt : COLORS.body;
++      const legColor = hurt ? COLORS.hurtLegs : COLORS.legs;
++
++      const torsoX = BODY.x + lean;
++      const torsoY = BODY.y + bob - stretch;
++      const torsoH = BODY.h - LEG_H - bob + stretch;
++
++      if (streak > 0) {
++        fillRect(col, row, torsoX - streak - 2, torsoY + 6, streak, 3, COLORS.streak);
++        fillRect(col, row, torsoX - streak - 6, torsoY + 14, streak, 3, COLORS.streak);
++      }
++
++      const [[lx, ly], [rx, ry]] = legs;
++      fillRect(col, row, BODY.x + 3 + lx, feetY - LEG_H + ly, LEG_W, LEG_H, legColor);
++      fillRect(col, row, BODY.x + BODY.w - 3 - LEG_W + rx, feetY - LEG_H + ry, LEG_W, LEG_H, legColor);
++
++      fillRect(col, row, torsoX, torsoY, BODY.w, torsoH, bodyColor);
++      fillRect(col, row, torsoX + BODY.w - 9, torsoY + 8, 5, 5, COLORS.eye); // "ojo": hacia dónde mira
++
++      if (slash > 0) fillRect(col, row, torsoX + BODY.w, torsoY + 14, slash, 4, COLORS.slash);
++    });
++  });
++
++  write(path, encodePng(width, height, pixels));
++}
++
+ // ───────────────────────────── Mapas (Tiled JSON) ─────────────────────────────
+ 
+ const MAP_HEIGHT = 20;
+@@ -431,5 +540,6 @@ function generateSounds() {
+ 
+ console.log('Generando recursos provisionales en public/assets:');
+ generateTileset();
++generatePlayerSpritesheet();
+ generateMaps();
+ generateSounds();
+diff --git a/src/animation/animations.ts b/src/animation/animations.ts
+new file mode 100644
+index 0000000..9145f62
+--- /dev/null
++++ b/src/animation/animations.ts
+@@ -0,0 +1,40 @@
++import Phaser from 'phaser';
++import { SPRITESHEETS, animationKey, type SheetAnimation, type SpritesheetConfig } from '../config/assets';
++
++// Crea las animaciones de una hoja de sprites. Se puede llamar las veces que haga falta:
++// las animaciones viven en el AnimationManager del juego (no en la escena) y sobreviven a
++// scene.restart / scene.start, así que las que ya existen se saltan en vez de duplicarse
++export function registerSheetAnimations(
++  scene: Phaser.Scene,
++  sheet: SpritesheetConfig,
++  animations: Record<string, SheetAnimation>,
++): void {
++  if (!scene.textures.exists(sheet.key)) {
++    console.warn(`[animations] La textura "${sheet.key}" no está cargada; no se crean sus animaciones`);
++    return;
++  }
++
++  for (const [name, animation] of Object.entries(animations)) {
++    const key = animationKey(sheet.key, name);
++    if (scene.anims.exists(key)) continue;
++
++    if (animation.frames > sheet.columns) {
++      throw new Error(`[animations] "${key}" tiene ${animation.frames} frames, pero la fila solo tiene ${sheet.columns}`);
++    }
++
++    const start = animation.row * sheet.columns;
++    scene.anims.create({
++      key,
++      frames: scene.anims.generateFrameNumbers(sheet.key, { start, end: start + animation.frames - 1 }),
++      frameRate: animation.frameRate,
++      repeat: animation.repeat,
++    });
++  }
++}
++
++// Registra las animaciones de todas las hojas declaradas en config/assets.ts
++export function registerAllAnimations(scene: Phaser.Scene): void {
++  for (const { sheet, animations } of SPRITESHEETS) {
++    registerSheetAnimations(scene, sheet, animations);
++  }
++}
+diff --git a/src/config/assets.ts b/src/config/assets.ts
+index cfa3f47..9cd7960 100644
+--- a/src/config/assets.ts
++++ b/src/config/assets.ts
+@@ -15,6 +15,65 @@ export function isMapKey(value: string): value is MapKey {
+ // tiledName = nombre del tileset dentro del mapa de Tiled; key = clave de la textura en Phaser
+ export const TILESET = { key: 'tileset', url: 'assets/images/tileset.png', tiledName: 'tileset' } as const;
+ 
++// Hoja de sprites: rejilla de frames del mismo tamaño. Cada animación ocupa una fila y usa los primeros
++// `frames` de esa fila; así alargar una animación no desplaza los índices de las demás
++export interface SpritesheetConfig {
++  key: string;
++  url: string;
++  frameWidth: number;
++  frameHeight: number;
++  // Frames por fila (ancho de la imagen / frameWidth)
++  columns: number;
++}
++
++export interface SheetAnimation {
++  row: number;
++  frames: number;
++  frameRate: number;
++  // -1 = en bucle, 0 = una sola vez (se queda en el último frame)
++  repeat: number;
++}
++
++// Clave global de una animación: "<hoja>-<nombre>", p. ej. "player-run"
++export function animationKey(sheetKey: string, name: string): string {
++  return `${sheetKey}-${name}`;
++}
++
++function animationKeys<Name extends string>(sheetKey: string, animations: Record<Name, SheetAnimation>) {
++  const keys = {} as Record<Name, string>;
++  for (const name of Object.keys(animations) as Name[]) keys[name] = animationKey(sheetKey, name);
++  return keys;
++}
++
++// Frame de 48x48 con el personaje (24x40) centrado: el margen deja sitio al arma, al dash y a las poses
++export const PLAYER_SHEET = {
++  key: 'player',
++  url: 'assets/images/player.png',
++  frameWidth: 48,
++  frameHeight: 48,
++  columns: 8,
++} as const satisfies SpritesheetConfig;
++
++export type PlayerAnimation = 'idle' | 'run' | 'jump' | 'fall' | 'dash' | 'attack' | 'hurt';
++
++// Duraciones de dash (150 ms) y ataque (100 ms) = frames / frameRate, para que la animación acabe con la acción
++export const PLAYER_ANIMATIONS: Record<PlayerAnimation, SheetAnimation> = {
++  idle: { row: 0, frames: 4, frameRate: 6, repeat: -1 },
++  run: { row: 1, frames: 6, frameRate: 12, repeat: -1 },
++  jump: { row: 2, frames: 2, frameRate: 10, repeat: 0 },
++  fall: { row: 3, frames: 2, frameRate: 8, repeat: -1 },
++  dash: { row: 4, frames: 3, frameRate: 20, repeat: 0 },
++  attack: { row: 5, frames: 3, frameRate: 30, repeat: 0 },
++  hurt: { row: 6, frames: 2, frameRate: 10, repeat: 0 },
++};
++
++export const PLAYER_ANIMS = animationKeys(PLAYER_SHEET.key, PLAYER_ANIMATIONS);
++
++// Hojas que carga PreloadScene, cada una con sus animaciones
++export const SPRITESHEETS: readonly { sheet: SpritesheetConfig; animations: Record<string, SheetAnimation> }[] = [
++  { sheet: PLAYER_SHEET, animations: PLAYER_ANIMATIONS },
++];
++
+ export const SFX = {
+   JUMP: 'sfx-jump',
+   DASH: 'sfx-dash',
+diff --git a/src/entities/Player.ts b/src/entities/Player.ts
+index 459b3a6..f30dcc8 100644
+--- a/src/entities/Player.ts
++++ b/src/entities/Player.ts
+@@ -1,8 +1,9 @@
+ import Phaser from 'phaser';
++import { PLAYER_SHEET, PLAYER_ANIMS } from '../config/assets';
+ 
+-const TEXTURE_KEY = 'player';
+-const WIDTH = 24;
+-const HEIGHT = 40;
++// Tamaño del cuerpo de colisión (el frame del spritesheet es mayor; ver applyBodySize)
++const BODY_WIDTH = 24;
++const BODY_HEIGHT = 40;
+ 
+ const MOVE_SPEED = 220;
+ const JUMP_VELOCITY = -480;
+@@ -106,15 +107,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
+ 
+   // health: vida inicial (al cambiar de zona se conserva la que tenía; por defecto, la máxima)
+   constructor(scene: Phaser.Scene, x: number, y: number, health = MAX_HEALTH) {
+-    Player.createPlaceholderTexture(scene);
+-    super(scene, x, y, TEXTURE_KEY);
++    super(scene, x, y, PLAYER_SHEET.key);
+     this.currentHealth = Phaser.Math.Clamp(health, 1, MAX_HEALTH);
+ 
+     // Registrar el sprite en la escena (render + update) y en el motor de físicas
+     scene.add.existing(this);
+     scene.physics.add.existing(this);
+ 
++    this.applyBodySize();
+     this.setCollideWorldBounds(true);
++    this.play(PLAYER_ANIMS.idle);
+ 
+     // Zona de impacto visible: solo se muestra mientras dura el ataque
+     this.attackHitbox = scene.add
+@@ -132,23 +134,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
+     };
+   }
+ 
+-  // Textura temporal generada por código hasta que tengamos sprites reales
+-  private static createPlaceholderTexture(scene: Phaser.Scene): void {
+-    if (scene.textures.exists(TEXTURE_KEY)) return;
+-
+-    const g = scene.make.graphics({ x: 0, y: 0 }, false);
+-    g.fillStyle(0x4fc3f7);
+-    g.fillRect(0, 0, WIDTH, HEIGHT);
+-    g.fillStyle(0xffffff);
+-    g.fillRect(WIDTH - 9, 8, 5, 5); // "ojo" para ver hacia dónde mira
+-    g.generateTexture(TEXTURE_KEY, WIDTH, HEIGHT);
+-    g.destroy();
++  // El body no mide lo que el frame: se ajusta al personaje y se centra en el frame.
++  // Centrado, su centro coincide con (x, y) del sprite, así que spawns, hitbox de ataque y efectos
++  // siguen usando x/y igual que antes; y como el margen es simétrico, setFlipX no desplaza el body
++  private applyBodySize(): void {
++    this.body.setSize(BODY_WIDTH, BODY_HEIGHT, false);
++    this.body.setOffset((this.width - BODY_WIDTH) / 2, (this.height - BODY_HEIGHT) / 2);
+   }
+ 
+   preUpdate(time: number, delta: number): void {
+     super.preUpdate(time, delta);
+-    if (this.isDead) return;
++    if (!this.isDead) this.updateControls(time);
++    this.updateAnimation(time);
++  }
+ 
++  private updateControls(time: number): void {
+     // Leer las pulsaciones una vez por frame, siempre: JustDown/JustUp se "consumen" al consultarlos,
+     // así una pulsación hecha durante el dash no se dispara de golpe cuando termina
+     const jumpPressed = Phaser.Input.Keyboard.JustDown(this.keys.jump);
+@@ -182,7 +182,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
+   getAttackHitbox(): Phaser.Geom.Rectangle | null {
+     if (!this.isAttacking) return null;
+ 
+-    const centerX = this.x + this.attackDirection * (WIDTH / 2 + ATTACK_WIDTH / 2);
++    const centerX = this.x + this.attackDirection * (BODY_WIDTH / 2 + ATTACK_WIDTH / 2);
+     return new Phaser.Geom.Rectangle(
+       centerX - ATTACK_WIDTH / 2,
+       this.y - ATTACK_HEIGHT / 2,
+@@ -387,6 +387,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
+     this.attackHitbox.setPosition(hitbox.centerX, hitbox.centerY);
+   }
+ 
++  // Solo lee el estado, no lo cambia: las animaciones nunca alteran la física ni el control
++  private updateAnimation(time: number): void {
++    const key = this.pickAnimation(time);
++    // Comparar con la animación actual (y no usar play(key, true)): una animación sin bucle que ya
++    // terminó deja de estar "playing" y play(key, true) la reiniciaría cada frame
++    if (this.anims.currentAnim?.key !== key) this.play(key);
++  }
++
++  private pickAnimation(time: number): string {
++    if (this.isDead || time < this.hurtUntil) return PLAYER_ANIMS.hurt;
++    if (this.isDashing) return PLAYER_ANIMS.dash;
++    if (this.isAttacking) return PLAYER_ANIMS.attack;
++    if (!this.isOnGround()) return this.body.velocity.y < 0 ? PLAYER_ANIMS.jump : PLAYER_ANIMS.fall;
++    return this.body.velocity.x !== 0 ? PLAYER_ANIMS.run : PLAYER_ANIMS.idle;
++  }
++
+   private updateDamageFeedback(time: number): void {
+     // Parpadeo mientras dura la invulnerabilidad
+     if (time < this.invulnerableUntil) {
+diff --git a/src/scenes/MainScene.ts b/src/scenes/MainScene.ts
+index 72578a9..031d8f9 100644
+--- a/src/scenes/MainScene.ts
++++ b/src/scenes/MainScene.ts
+@@ -260,7 +260,8 @@ export class MainScene extends Phaser.Scene {
+   private setupPlayerEvents(): void {
+     const player = this.player;
+     const playAtPlayer = (key: SfxKey, detune = 0) => this.sfx.play(key, { x: player.x, detune });
+-    const feetY = () => player.y + player.displayHeight / 2;
++    // Pies = borde inferior del body (el frame del sprite tiene margen por debajo)
++    const feetY = () => player.body.bottom;
+     const facing = () => (player.flipX ? -1 : 1);
+ 
+     player.on(PlayerEvents.HEALTH_CHANGED, (health: number) => this.healthHud.setHealth(health));
+@@ -360,7 +361,9 @@ export class MainScene extends Phaser.Scene {
+     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
+     // quedaría "pendiente" y se dispararía al llegar a ella
+     const interactPressed = Phaser.Input.Keyboard.JustDown(this.interactKey);
+-    const playerBounds = this.player.getBounds();
++    // Body y no getBounds(): el frame del sprite es más grande que el personaje
++    const { x, y, width, height } = this.player.body;
++    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
+ 
+     for (const door of this.doors) {
+       const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, door.getBounds());
+diff --git a/src/scenes/PreloadScene.ts b/src/scenes/PreloadScene.ts
+index 7550a8b..b91c662 100644
+--- a/src/scenes/PreloadScene.ts
++++ b/src/scenes/PreloadScene.ts
+@@ -1,7 +1,8 @@
+ import Phaser from 'phaser';
+ import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
+-import { MAPS, TILESET, SFX_FILES } from '../config/assets';
++import { MAPS, TILESET, SFX_FILES, SPRITESHEETS } from '../config/assets';
+ import { SCENES } from '../config/sceneKeys';
++import { registerAllAnimations } from '../animation/animations';
+ 
+ const BAR_WIDTH = 300;
+ const BAR_HEIGHT = 12;
+@@ -20,12 +21,18 @@ export class PreloadScene extends Phaser.Scene {
+     }
+     this.load.image(TILESET.key, TILESET.url);
+ 
++    for (const { sheet } of SPRITESHEETS) {
++      this.load.spritesheet(sheet.key, sheet.url, { frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight });
++    }
++
+     for (const [key, url] of Object.entries(SFX_FILES)) {
+       this.load.audio(key, url);
+     }
+   }
+ 
+   create(): void {
++    // Las animaciones son globales: se crean una vez aquí y las usan todas las escenas
++    registerAllAnimations(this);
+     this.scene.start(SCENES.MAIN_MENU);
+   }
+ 

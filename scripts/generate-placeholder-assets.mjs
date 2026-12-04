@@ -1,11 +1,12 @@
 // Genera recursos provisionales para el prototipo (sin dependencias, solo Node):
 //   - public/assets/images/tileset.png        → 4 baldosas de 32x32
+//   - public/assets/images/player.png         → spritesheet del jugador (frames de 48x48, una fila por animación)
 //   - public/assets/tilemaps/level1.json      → mapas en formato Tiled JSON (ábrelos y edítalos con Tiled)
 //   - public/assets/tilemaps/level2.json
 //   - public/assets/audio/*.wav               → efectos de sonido estéreo sintetizados
 //
-// Uso: npm run assets:generate            (no sobrescribe los mapas que ya existen)
-//      npm run assets:generate -- --force (regenera también los mapas)
+// Uso: npm run assets:generate            (no sobrescribe los mapas ni el spritesheet que ya existen)
+//      npm run assets:generate -- --force (regenera también los mapas y el spritesheet)
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -121,6 +122,114 @@ function generateTileset() {
 
   write('images/tileset.png', encodePng(width, TILE, pixels));
   return { width, count };
+}
+
+// ───────────────────────────── Spritesheet del jugador (PNG) ─────────────────────────────
+
+// Debe coincidir con PLAYER_SHEET y PLAYER_ANIMATIONS de src/config/assets.ts: una fila por animación
+const PLAYER_FRAME = 48;
+const PLAYER_COLUMNS = 8;
+const PLAYER_ROWS = ['idle', 'run', 'jump', 'fall', 'dash', 'attack', 'hurt'];
+// Cuerpo de 24x40 centrado en el frame (igual que el body de colisión del Player)
+const BODY = { x: 12, y: 4, w: 24, h: 40 };
+
+const COLORS = {
+  body: [79, 195, 247, 255],
+  legs: [2, 119, 189, 255],
+  eye: [255, 255, 255, 255],
+  hurt: [239, 83, 80, 255],
+  hurtLegs: [183, 28, 28, 255],
+  slash: [255, 255, 255, 255],
+  streak: [255, 241, 118, 140],
+};
+
+// Pose de un frame. Todo mira a la derecha: el juego voltea el sprite con setFlipX
+//   bob: baja el torso · stretch: estira (+) o aplasta (-) el torso por arriba · lean: desplaza el torso
+//   legs: desplazamiento [x, y] de cada pierna · slash: largo del arma · streak: estela del dash
+const PLAYER_POSES = {
+  idle: [{ bob: 0 }, { bob: 1 }, { bob: 2 }, { bob: 1 }],
+  run: [
+    { lean: 2, legs: [[-4, 0], [4, -2]] },
+    { lean: 2, bob: 1, legs: [[-2, 0], [2, 0]] },
+    { lean: 2, legs: [[0, -2], [0, 0]] },
+    { lean: 2, legs: [[4, -2], [-4, 0]] },
+    { lean: 2, bob: 1, legs: [[2, 0], [-2, 0]] },
+    { lean: 2, legs: [[0, 0], [0, -2]] },
+  ],
+  jump: [{ stretch: 3, legs: [[1, -4], [-1, -4]] }, { stretch: 2, legs: [[1, -6], [-1, -6]] }],
+  fall: [{ stretch: -1, legs: [[-3, 0], [3, 0]] }, { stretch: -2, legs: [[-4, 0], [4, 0]] }],
+  dash: [
+    { lean: 4, stretch: -4, streak: 6, legs: [[-4, -3], [0, -3]] },
+    { lean: 5, stretch: -5, streak: 11, legs: [[-5, -3], [0, -3]] },
+    { lean: 3, stretch: -3, streak: 5, legs: [[-3, -2], [0, -2]] },
+  ],
+  attack: [
+    { lean: -1, slash: 4 },
+    { lean: 3, slash: 12, legs: [[-3, 0], [3, 0]] },
+    { lean: 2, slash: 8, legs: [[-2, 0], [2, 0]] },
+  ],
+  hurt: [
+    { lean: -3, stretch: -2, hurt: true },
+    { lean: -2, stretch: -1, hurt: true },
+  ],
+};
+
+function generatePlayerSpritesheet() {
+  const path = 'images/player.png';
+  // Igual que los mapas: si ya hay un spritesheet (quizá dibujado a mano) no se pisa
+  if (existsSync(join(ASSETS, path)) && !FORCE) {
+    console.log(`  – ${path} ya existe (usa --force para regenerarlo)`);
+    return;
+  }
+
+  const width = PLAYER_FRAME * PLAYER_COLUMNS;
+  const height = PLAYER_FRAME * PLAYER_ROWS.length;
+  const pixels = Buffer.alloc(width * height * 4); // todo transparente
+
+  // Rectángulo en coordenadas del frame (col, row), recortado a los bordes del frame
+  const fillRect = (col, row, x, y, w, h, [r, g, b, a]) => {
+    for (let py = Math.max(0, y); py < Math.min(PLAYER_FRAME, y + h); py++) {
+      for (let px = Math.max(0, x); px < Math.min(PLAYER_FRAME, x + w); px++) {
+        const i = ((row * PLAYER_FRAME + py) * width + col * PLAYER_FRAME + px) * 4;
+        pixels[i] = r;
+        pixels[i + 1] = g;
+        pixels[i + 2] = b;
+        pixels[i + 3] = a;
+      }
+    }
+  };
+
+  const LEG_W = 8;
+  const LEG_H = 12;
+  const feetY = BODY.y + BODY.h;
+
+  PLAYER_ROWS.forEach((name, row) => {
+    PLAYER_POSES[name].forEach((pose, col) => {
+      const { bob = 0, stretch = 0, lean = 0, legs = [[0, 0], [0, 0]], slash = 0, streak = 0, hurt = false } = pose;
+      const bodyColor = hurt ? COLORS.hurt : COLORS.body;
+      const legColor = hurt ? COLORS.hurtLegs : COLORS.legs;
+
+      const torsoX = BODY.x + lean;
+      const torsoY = BODY.y + bob - stretch;
+      const torsoH = BODY.h - LEG_H - bob + stretch;
+
+      if (streak > 0) {
+        fillRect(col, row, torsoX - streak - 2, torsoY + 6, streak, 3, COLORS.streak);
+        fillRect(col, row, torsoX - streak - 6, torsoY + 14, streak, 3, COLORS.streak);
+      }
+
+      const [[lx, ly], [rx, ry]] = legs;
+      fillRect(col, row, BODY.x + 3 + lx, feetY - LEG_H + ly, LEG_W, LEG_H, legColor);
+      fillRect(col, row, BODY.x + BODY.w - 3 - LEG_W + rx, feetY - LEG_H + ry, LEG_W, LEG_H, legColor);
+
+      fillRect(col, row, torsoX, torsoY, BODY.w, torsoH, bodyColor);
+      fillRect(col, row, torsoX + BODY.w - 9, torsoY + 8, 5, 5, COLORS.eye); // "ojo": hacia dónde mira
+
+      if (slash > 0) fillRect(col, row, torsoX + BODY.w, torsoY + 14, slash, 4, COLORS.slash);
+    });
+  });
+
+  write(path, encodePng(width, height, pixels));
 }
 
 // ───────────────────────────── Mapas (Tiled JSON) ─────────────────────────────
@@ -431,5 +540,6 @@ function generateSounds() {
 
 console.log('Generando recursos provisionales en public/assets:');
 generateTileset();
+generatePlayerSpritesheet();
 generateMaps();
 generateSounds();
