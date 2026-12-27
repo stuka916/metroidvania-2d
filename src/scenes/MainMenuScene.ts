@@ -3,6 +3,7 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { SCENES } from '../config/sceneKeys';
 import { continueGame, hasSave, startNewGame, type Checkpoint } from '../state/saveGame';
 import { Menu, type MenuOption } from '../ui/Menu';
+import { createTitleArt } from '../ui/TitleArt';
 
 const FADE_MS = 300;
 // Panel de controles: teclas a la izquierda de esta columna y acciones a la derecha
@@ -35,23 +36,15 @@ export class MainMenuScene extends Phaser.Scene {
     this.isStarting = false;
     this.cameras.main.fadeIn(FADE_MS);
 
-    this.add
-      .text(GAME_WIDTH / 2, 170, 'METROIDVANIA 2D', {
-        fontFamily: 'monospace',
-        fontSize: '48px',
-        color: '#4fc3f7',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.add
-      .text(GAME_WIDTH / 2, 225, 'prototipo', { fontFamily: 'monospace', fontSize: '18px', color: '#9e9eb8' })
-      .setOrigin(0.5);
+    createTitleArt(this);
+    // Fondo oscuro para que las opciones se lean sobre los rayos
+    this.add.rectangle(GAME_WIDTH / 2, 444, 420, 156, 0x10102a, 0.82).setStrokeStyle(3, 0xffb300);
 
     const controls: MenuOption = { label: 'Controles', onSelect: () => this.showControls(true) };
     this.mainMenu = new Menu(
       this,
       GAME_WIDTH / 2,
-      340,
+      hasSave() ? 400 : 422, // centrado en el recuadro con tres o con dos opciones
       hasSave()
         ? [
             { label: 'Continuar', onSelect: () => this.startGame(() => continueGame(this.registry)) },
@@ -69,7 +62,9 @@ export class MainMenuScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, GAME_HEIGHT - 30, 'W/S o flechas para elegir · ENTER para confirmar', {
         fontFamily: 'monospace',
         fontSize: '14px',
-        color: '#5c5c80',
+        color: '#ffffff',
+        stroke: '#10102a',
+        strokeThickness: 4,
       })
       .setOrigin(0.5);
   }
@@ -79,11 +74,11 @@ export class MainMenuScene extends Phaser.Scene {
     const panel = this.add.container(0, 0);
     panel.add(
       this.add
-        .text(GAME_WIDTH / 2, 320, 'Se borrará la partida guardada', { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff' })
+        .text(GAME_WIDTH / 2, 392, 'Se borrará la partida guardada', { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff' })
         .setOrigin(0.5),
     );
     panel.add(
-      new Menu(this, GAME_WIDTH / 2, 380, [
+      new Menu(this, GAME_WIDTH / 2, 440, [
         { label: 'Cancelar', onSelect: () => this.showNewGameWarning(false) },
         { label: 'Borrar y empezar', onSelect: () => this.startGame(() => startNewGame(this.registry)) },
       ]),
@@ -95,7 +90,7 @@ export class MainMenuScene extends Phaser.Scene {
     const panel = this.add.container(0, 0);
     const lineStyle = { fontFamily: 'monospace', fontSize: '16px' };
 
-    panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x000000, 0.75).setStrokeStyle(1, 0x5c5c80));
+    panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x10102a, 0.95).setStrokeStyle(3, 0xffb300));
 
     CONTROLS.forEach(([keys, action], i) => {
       const y = 257 + i * 24;
