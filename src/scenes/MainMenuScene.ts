@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { SCENES } from '../config/sceneKeys';
 import { continueGame, hasSave, startNewGame, type Checkpoint } from '../state/saveGame';
+import { Music } from '../audio/Music';
 import { Menu, type MenuOption } from '../ui/Menu';
 import { createTitleArt } from '../ui/TitleArt';
 
@@ -20,6 +21,7 @@ const CONTROLS: [string, string][] = [
   ['K', 'Gancho hacia un anclaje (con Jake)'],
   ['W', 'Entrar por una puerta / descansar'],
   ['ESC / P', 'Pausa'],
+  ['M', 'Quitar o poner la música'],
 ];
 
 export class MainMenuScene extends Phaser.Scene {
@@ -36,6 +38,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.isStarting = false;
     this.cameras.main.fadeIn(FADE_MS);
 
+    Music.play(this, 'menu');
     createTitleArt(this);
     // Fondo oscuro para que las opciones se lean sobre los rayos
     this.add.rectangle(GAME_WIDTH / 2, 444, 420, 156, 0x10102a, 0.82).setStrokeStyle(3, 0xffb300);
@@ -93,7 +96,7 @@ export class MainMenuScene extends Phaser.Scene {
     panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x10102a, 0.95).setStrokeStyle(3, 0xffb300));
 
     CONTROLS.forEach(([keys, action], i) => {
-      const y = 257 + i * 24;
+      const y = 256 + i * 22;
       panel.add(this.add.text(CONTROLS_COLUMN_X - 20, y, keys, { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0));
       panel.add(this.add.text(CONTROLS_COLUMN_X, y, action, { ...lineStyle, color: '#ffffff' }));
     });

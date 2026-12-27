@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { MAPS, TILESET, SFX_FILES, SPRITESHEETS } from '../config/assets';
 import { SCENES } from '../config/sceneKeys';
+import { Music } from '../audio/Music';
 import { registerAllAnimations } from '../animation/animations';
 
 const BAR_WIDTH = 300;
@@ -33,6 +34,7 @@ export class PreloadScene extends Phaser.Scene {
   create(): void {
     // Las animaciones son globales: se crean una vez aquí y las usan todas las escenas
     registerAllAnimations(this);
+    Music.init();
     this.scene.start(SCENES.MAIN_MENU);
   }
 
