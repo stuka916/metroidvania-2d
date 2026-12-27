@@ -18,6 +18,8 @@ interface ProjectileKindConfig {
   damage: number;
   // Gira la textura hacia donde viaja (formas alargadas, como el carámbano)
   alignToVelocity: boolean;
+  // Cae describiendo un arco
+  gravity: boolean;
   // Color de las partículas al chocar
   impactColor: number;
   draw: (g: Phaser.GameObjects.Graphics) => { width: number; height: number };
@@ -31,6 +33,7 @@ const PROJECTILE_KINDS = {
     bodySize: 10,
     damage: 1,
     alignToVelocity: false,
+    gravity: false,
     impactColor: 0xff7043,
     draw: (g) => {
       g.fillStyle(0xff7043);
@@ -46,6 +49,7 @@ const PROJECTILE_KINDS = {
     bodySize: 8,
     damage: 1,
     alignToVelocity: true,
+    gravity: false,
     impactColor: 0xb3e5fc,
     draw: (g) => {
       g.fillStyle(0x4fc3f7);
@@ -53,6 +57,36 @@ const PROJECTILE_KINDS = {
       g.fillStyle(0xe1f5fe);
       g.fillTriangle(2, 3, 12, 4, 2, 5);
       return { width: 16, height: 8 };
+    },
+  },
+  // Onda de fuego de Brasalda, a ras de suelo
+  wave: {
+    texture: 'projectile-wave',
+    bodySize: 16,
+    damage: 1,
+    alignToVelocity: false,
+    gravity: false,
+    impactColor: 0xffb74d,
+    draw: (g) => {
+      g.fillStyle(0xd9622b).fillRect(2, 8, 20, 14).fillRect(4, 4, 4, 4).fillRect(10, 0, 4, 8).fillRect(17, 5, 4, 3);
+      g.fillStyle(0xf59a32).fillRect(5, 11, 14, 11).fillRect(10, 6, 4, 5);
+      g.fillStyle(0xfff3b8).fillRect(8, 16, 8, 6);
+      return { width: 24, height: 22 };
+    },
+  },
+  // Ascua que escupe su chimenea
+  ember: {
+    texture: 'projectile-ember',
+    bodySize: 12,
+    damage: 1,
+    alignToVelocity: false,
+    gravity: true,
+    impactColor: 0xf59a32,
+    draw: (g) => {
+      g.fillStyle(0x4a4453).fillRect(2, 0, 10, 14).fillRect(0, 2, 14, 10);
+      g.fillStyle(0xf59a32).fillRect(3, 3, 8, 8);
+      g.fillStyle(0xfff3b8).fillRect(5, 5, 4, 4);
+      return { width: 14, height: 14 };
     },
   },
 } as const satisfies Record<string, ProjectileKindConfig>;
@@ -104,7 +138,7 @@ export class Projectile extends Phaser.Physics.Arcade.Image {
 
     // enableBody(reset, x, y, activar, mostrar): reutiliza un proyectil que estaba "apagado" en el pool
     this.enableBody(true, shot.x, shot.y, true, true);
-    this.body.setAllowGravity(false);
+    this.body.setAllowGravity(config.gravity);
     this.setVelocity(shot.velocityX, shot.velocityY);
     this.expiresAt = time + LIFETIME_MS;
   }

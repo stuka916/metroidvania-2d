@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 const TEXTURE_KEY = 'gate';
 const TILE = 32;
 const OPEN_DURATION_MS = 700;
+const CLOSE_DURATION_MS = 200;
 
 // Barrera de barrotes que bloquea el paso hasta que se abre (con una palanca u otro evento).
 // TileSprite: repite la textura de 32x32 para cubrir el tamaño del rectángulo de Tiled
@@ -30,6 +31,13 @@ export class Gate extends Phaser.GameObjects.TileSprite {
     g.fillRect(0, TILE / 2 - 2, TILE, 4); // travesaño
     g.generateTexture(TEXTURE_KEY, TILE, TILE);
     g.destroy();
+  }
+
+  // Vuelve a cerrar el paso (la sala de un jefe, al empezar el combate)
+  close(): void {
+    this.body.enable = true;
+    this.setVisible(true).setAlpha(0);
+    this.scene.tweens.add({ targets: this, alpha: 1, duration: CLOSE_DURATION_MS });
   }
 
   // animate = false: abrirla al instante (al volver a una zona donde ya se abrió)

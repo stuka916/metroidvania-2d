@@ -11,8 +11,17 @@ export const HERO_GRIP_X = 41;
 
 export type PixelGrid = (string | null)[][];
 
-class Painter {
-  readonly grid: PixelGrid = Array.from({ length: HERO_GRID_HEIGHT }, () => new Array<string | null>(HERO_GRID_WIDTH).fill(null));
+export class Painter {
+  readonly grid: PixelGrid;
+
+  private readonly width: number;
+  private readonly height: number;
+
+  constructor(width = HERO_GRID_WIDTH, height = HERO_GRID_HEIGHT) {
+    this.width = width;
+    this.height = height;
+    this.grid = Array.from({ length: height }, () => new Array<string | null>(width).fill(null));
+  }
 
   rect(x: number, y: number, width: number, height: number, color: string): this {
     for (let row = y; row < y + height; row++) for (let col = x; col < x + width; col++) this.set(col, row, color);
@@ -58,7 +67,7 @@ class Painter {
   }
 
   private set(x: number, y: number, color: string): void {
-    if (y >= 0 && y < HERO_GRID_HEIGHT && x >= 0 && x < HERO_GRID_WIDTH) this.grid[y][x] = color;
+    if (y >= 0 && y < this.height && x >= 0 && x < this.width) this.grid[y][x] = color;
   }
 }
 

@@ -10,6 +10,7 @@ import { Shooter, ShooterEvents } from '../entities/Shooter';
 import { FireSprite } from '../entities/FireSprite';
 import { FlameGuard } from '../entities/FlameGuard';
 import { IceKing, IceKingEvents } from '../entities/IceKing';
+import { Brasalda, BrasaldaEvents } from '../entities/Brasalda';
 import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Projectile';
 import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
@@ -69,6 +70,7 @@ const REST_COLOR = 0x63bda4;
 // Rojo de los corazones: partículas al recogerlos
 const HEART_COLOR = 0xe53935;
 const LAVA_DAMAGE = 1;
+const BRASALDA_BAR_COLOR = 0xf59a32;
 const LAVA_COLOR = 0xff8f00;
 // Para dar un suelo por firme tiene que haber baldosa a esta distancia a ambos lados del centro de Finn
 const SAFE_GROUND_MARGIN = 20;
@@ -96,6 +98,8 @@ export class MainScene extends Phaser.Scene {
   private levers: Lever[] = [];
   private gates: Gate[] = [];
   private doors: Door[] = [];
+  // Barreras ligadas a un jefe: "arena" encierra durante el combate, "reward" se abre al ganarlo
+  private bossGates: { gate: Gate; boss: string; role: string }[] = [];
   // Puertas cerradas y el flag del mundo que las abre
   private lockedDoors = new Map<Door, string>();
   private restPoints: RestPoint[] = [];
@@ -138,6 +142,7 @@ export class MainScene extends Phaser.Scene {
     this.levers = [];
     this.gates = [];
     this.doors = [];
+    this.bossGates = [];
     this.lockedDoors.clear();
     this.restPoints = [];
     this.lavas = [];
@@ -272,6 +277,9 @@ export class MainScene extends Phaser.Scene {
         case 'ice-king':
           this.createIceKing(object);
           break;
+        case 'brasalda':
+          this.createBrasalda(object);
+          break;
         case 'lever':
           this.createLever(object);
           break;
@@ -367,6 +375,71 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
+  private createBrasalda(object: Phaser.Types.Tilemaps.TiledObject): void {
+    if (hasWorldFlag(this.registry, this.bossFlag(object.name))) return;
+
+    const boss = new Brasalda(this, object.x ?? 0, object.y ?? 0, {
+      target: this.player,
+      maxHealth: getTiledProperty<number>(object, 'maxHealth'),
+    });
+    this.enemies.push(boss);
+
+    boss.once(BrasaldaEvents.AWAKENED, () => {
+      this.bossBar = new BossHealthBar(this, GAME_WIDTH / 2, GAME_HEIGHT - BOSS_BAR_BOTTOM_MARGIN, boss.displayName, BRASALDA_BAR_COLOR);
+      this.bossBar.setHealth(boss.healthRatio, 1);
+      this.bossBar.show();
+      Music.play(this, 'boss');
+      for (const { gate, role } of this.gatesOfBoss(object.name)) if (role === 'arena') gate.close();
+      this.sfx.play(SFX.GATE, { x: boss.x });
+    });
+
+    boss.on(EnemyEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.bossBar?.setHealth(health, maxHealth));
+    boss.on(BrasaldaEvents.WINDUP, (x: number) => this.sfx.play(SFX.ICE_CHARGE, { x, detune: -900 }));
+
+    boss.on(BrasaldaEvents.WAVES, (shots: ProjectileShot[]) => {
+      this.projectiles.fireMany(shots, 'wave');
+      this.effects.dust(boss.x, boss.body.bottom, 12);
+      this.cameras.main.shake(160, 0.006);
+      this.sfx.play(SFX.HIT, { x: boss.x, detune: -900 });
+    });
+
+    boss.on(BrasaldaEvents.EMBERS, (shots: ProjectileShot[]) => {
+      this.projectiles.fireMany(shots, 'ember');
+      this.sfx.play(SFX.SHOOT, { x: boss.x, detune: -700 });
+    });
+
+    boss.on(BrasaldaEvents.CRASHED, (x: number, y: number) => {
+      this.effects.burst(x, y, boss.particleColor, 14);
+      this.cameras.main.shake(300, 0.01);
+      this.sfx.play(SFX.GATE, { x, detune: -400 });
+    });
+
+    boss.on(BrasaldaEvents.ENRAGED, () => {
+      this.effects.burst(boss.x, boss.y, boss.particleColor, 20);
+      this.cameras.main.shake(250, 0.006);
+      this.showBanner('¡La forja está al rojo vivo!', 20);
+    });
+
+    boss.once(EnemyEvents.DIED, () => {
+      setWorldFlag(this.registry, this.bossFlag(object.name));
+      saveProgress(this.registry);
+      this.sfx.play(SFX.DEATH, { x: boss.x });
+      this.effects.burst(boss.x, boss.y, boss.particleColor, 40);
+      this.cameras.main.shake(400, 0.01);
+      this.bossBar?.hide();
+      Music.play(this, ZONES[this.level.map].music);
+      this.showBanner('¡Has apagado a Brasalda!');
+      // Lo que ya había lanzado no debe herir a Finn después de ganar
+      for (const shot of this.projectiles.getMatching('active', true) as Projectile[]) this.projectileImpact(shot);
+      for (const { gate } of this.gatesOfBoss(object.name)) gate.open();
+      this.unlockDoors();
+    });
+  }
+
+  private gatesOfBoss(boss: string) {
+    return this.bossGates.filter((entry) => entry.boss === boss);
+  }
+
   // Impacto de un proyectil (contra el escenario o el jugador): chispas, y trozos de hielo si es un carámbano
   private projectileImpact(shot: Projectile): void {
     this.effects.sparks(shot.x, shot.y, 4);
@@ -399,6 +472,13 @@ export class MainScene extends Phaser.Scene {
     // Si se abrió en una visita anterior a esta zona, aparece ya abierta
     if (hasWorldFlag(this.registry, this.gateFlag(object.name))) gate.open(false);
     this.gates.push(gate);
+
+    // boss + role (opcionales): la barrera depende de un jefe de esta zona en vez de una palanca
+    const boss = getTiledProperty<string>(object, 'boss');
+    if (!boss) return;
+    const role = getTiledProperty<string>(object, 'role') ?? 'arena';
+    this.bossGates.push({ gate, boss, role });
+    if (role === 'arena' || hasWorldFlag(this.registry, this.bossFlag(boss))) gate.open(false);
   }
 
   private createDoor(object: Phaser.Types.Tilemaps.TiledObject): void {
@@ -461,8 +541,9 @@ export class MainScene extends Phaser.Scene {
     this.physics.add.collider(this.enemies, [this.groundLayer, ...this.gates]);
 
     // Los proyectiles desaparecen (con unas chispas) al chocar con el escenario
-    this.physics.add.collider(this.projectiles, [this.groundLayer, ...this.gates], (projectile) => {
-      this.projectileImpact(projectile as Projectile);
+    this.physics.add.collider(this.projectiles, [this.groundLayer, ...this.gates], (a, b) => {
+      // Contra una barrera, Phaser pasa los objetos en orden inverso (barrera, proyectil)
+      this.projectileImpact((a instanceof Projectile ? a : b) as Projectile);
     });
 
     // overlap (no collider): detecta el contacto sin que los cuerpos se empujen entre sí

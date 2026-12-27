@@ -19,7 +19,7 @@ export class BossHealthBar extends Phaser.GameObjects.Container {
   private drain: Phaser.GameObjects.Rectangle;
 
   // (x, y): centro de la barra en pantalla
-  constructor(scene: Phaser.Scene, x: number, y: number, name: string) {
+  constructor(scene: Phaser.Scene, x: number, y: number, name: string, fillColor = FILL_COLOR) {
     super(scene, x, y);
     scene.add.existing(this);
 
@@ -34,7 +34,7 @@ export class BossHealthBar extends Phaser.GameObjects.Container {
     const bg = scene.add.rectangle(0, 0, BAR_WIDTH, BAR_HEIGHT, BG_COLOR).setStrokeStyle(1, BORDER_COLOR, 0.8);
     // Origen a la izquierda: al escalar en X se vacían de derecha a izquierda
     this.drain = scene.add.rectangle(left, 0, BAR_WIDTH, BAR_HEIGHT, DRAIN_COLOR, 0.7).setOrigin(0, 0.5);
-    this.fill = scene.add.rectangle(left, 0, BAR_WIDTH, BAR_HEIGHT, FILL_COLOR).setOrigin(0, 0.5);
+    this.fill = scene.add.rectangle(left, 0, BAR_WIDTH, BAR_HEIGHT, fillColor).setOrigin(0, 0.5);
     this.add([label, bg, this.drain, this.fill]);
 
     this.setScrollFactor(0).setDepth(100).setAlpha(0).setVisible(false);
