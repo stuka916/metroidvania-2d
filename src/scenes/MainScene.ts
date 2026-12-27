@@ -7,6 +7,8 @@ import { EnemyEvents, type Enemy } from '../entities/Enemy';
 import { Dummy } from '../entities/Dummy';
 import { Gunter } from '../entities/Gunter';
 import { Shooter, ShooterEvents } from '../entities/Shooter';
+import { FireSprite } from '../entities/FireSprite';
+import { FlameGuard } from '../entities/FlameGuard';
 import { IceKing, IceKingEvents } from '../entities/IceKing';
 import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Projectile';
 import { Lever } from '../world/Lever';
@@ -243,6 +245,19 @@ export class MainScene extends Phaser.Scene {
           break;
         case 'shooter':
           this.enemies.push(this.createShooter(x, y));
+          break;
+        case 'fire-sprite':
+          this.enemies.push(new FireSprite(this, x, y, { target: this.player, maxHealth: getTiledProperty<number>(object, 'maxHealth') }));
+          break;
+        case 'flame-guard':
+          this.enemies.push(
+            new FlameGuard(this, x, y, {
+              target: this.player,
+              hasGroundAt: (groundX, groundY) => this.groundLayer.getTileAtWorldXY(groundX, groundY)?.collides ?? false,
+              patrolRange: getTiledProperty<number>(object, 'patrolRange'),
+              maxHealth: getTiledProperty<number>(object, 'maxHealth'),
+            }),
+          );
           break;
         case 'ice-king':
           this.createIceKing(object);

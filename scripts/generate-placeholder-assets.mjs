@@ -608,7 +608,7 @@ const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
 // (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
-const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40, heart: 24 };
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40, heart: 24, flameGuard: 40 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -810,17 +810,19 @@ function level3() {
       point('spawn', 'from-level2', 4 * TILE, FLOOR_Y, HEIGHTS.player),
       rect('door', 'door-to-level2', 1 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level2', targetSpawn: 'from-level3' }),
       point('rest', 'rest-fire-west', 6.5 * TILE, FLOOR_Y, HEIGHTS.rest),
+      // Lejos de BMO, para que no ataque mientras se descansa
+      point('fire-sprite', 'fire-sprite-west', 14 * TILE, 13.5 * TILE, 0),
       lava('lava-glide', LAKE_1),
       point('rest', 'rest-fire-middle', 41 * TILE, FLOOR_Y, HEIGHTS.rest),
-      point('gunter', 'gunter-fire', 46.5 * TILE, FLOOR_Y, HEIGHTS.gunter, { patrolRange: 64 }),
+      point('flame-guard', 'flame-guard-tunnel', 48.5 * TILE, FLOOR_Y, HEIGHTS.flameGuard, { patrolRange: 48 }),
       lava('lava-grapple', LAKE_2),
       // Cada anclaje a 240 px del anterior (alcance 260); sirven igual para la vuelta
       point('grapple-anchor', 'anchor-fire-1', 60 * TILE, 14.5 * TILE, 0),
       point('grapple-anchor', 'anchor-fire-2', 67.5 * TILE, 14.5 * TILE, 0),
       point('grapple-anchor', 'anchor-fire-3', 75 * TILE, 14.5 * TILE, 0),
       point('grapple-anchor', 'anchor-fire-4', 82.5 * TILE, 14.5 * TILE, 0),
-      point('shooter', 'shooter-fire', 107 * TILE, FLOOR_Y, HEIGHTS.shooter),
-      point('gunter', 'gunter-heart', 103.5 * TILE, 10 * TILE, HEIGHTS.gunter),
+      point('flame-guard', 'flame-guard-heart', 101 * TILE, FLOOR_Y, HEIGHTS.flameGuard, { patrolRange: 96 }),
+      point('fire-sprite', 'fire-sprite-heart', 100 * TILE, 6.5 * TILE, 0),
       point('heart', 'heart-fire', 96.5 * TILE, 6 * TILE - 8, HEIGHTS.heart),
     ],
   });
