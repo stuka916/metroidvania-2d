@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PLAYER_SHEET, PLAYER_ANIMS } from '../config/assets';
+import type { JakeAbility } from '../config/abilities';
 
 // Tamaño del cuerpo de colisión (el frame del spritesheet es mayor; ver applyBodySize)
 const BODY_WIDTH = 24;
@@ -46,6 +47,27 @@ const HURT_TINT = 0xff5252;
 // Velocidad de caída mínima para que el aterrizaje cuente como "fuerte" (y levante polvo)
 const HARD_LANDING_FALL_SPEED = 250;
 
+// Jake Ala Delta: tras gastar los dos saltos, mantener el salto limita la caída y deja moverse algo más despacio
+const GLIDE_MAX_FALL_SPEED = 70;
+const GLIDE_MOVE_SPEED = 180;
+
+// Jake Gancho: el brazo de Jake se estira hasta el anclaje (fase "extend") y luego tira de Finn ("pull")
+const GRAPPLE_EXTEND_SPEED = 1600; // px/s a los que se estira el brazo
+const GRAPPLE_MIN_EXTEND_MS = 60;
+const GRAPPLE_PULL_SPEED = 720;
+// Distancia al anclaje a la que se considera que ha llegado
+const GRAPPLE_ARRIVE_DISTANCE = 18;
+// Tope de duración del tirón, por si algo impide llegar
+const GRAPPLE_MAX_PULL_MS = 800;
+// Si durante este tiempo no se acerca al anclaje (una pared en medio), se suelta en vez de quedarse atascado
+const GRAPPLE_STUCK_MS = 90;
+// Impulso de salida al soltarse (estilo aguja de Hornet): hacia delante y un poco hacia arriba
+const GRAPPLE_EXIT_VELOCITY_X = 200;
+const GRAPPLE_EXIT_VELOCITY_Y = -380;
+// Durante este tiempo tras soltarse no se lee el input horizontal: si no, soltar las teclas frenaría el impulso en seco
+const GRAPPLE_EXIT_INPUT_LOCK_MS = 150;
+const GRAPPLE_COOLDOWN_MS = 350;
+
 // Eventos que emite el Player para que la escena / HUD reaccionen sin que el Player los conozca
 export const PlayerEvents = {
   HEALTH_CHANGED: 'player-health-changed', // (health: number, maxHealth: number)
@@ -55,9 +77,38 @@ export const PlayerEvents = {
   ATTACKED: 'player-attacked',
   DAMAGED: 'player-damaged',
   DIED: 'player-died',
+  GLIDE_STARTED: 'player-glide-started',
+  GLIDE_ENDED: 'player-glide-ended',
+  GRAPPLE_FIRED: 'player-grapple-fired', // (targetX: number, targetY: number)
+  GRAPPLE_ATTACHED: 'player-grapple-attached', // (targetX: number, targetY: number)
+  GRAPPLE_RELEASED: 'player-grapple-released', // (withExitBoost: boolean)
 } as const;
 
 export type JumpKind = 'ground' | 'air' | 'wall';
+
+// Cualquier cosa con posición sirve como anclaje: el Player no sabe de Tiled ni de cómo se dibuja
+export interface GrappleTarget {
+  readonly x: number;
+  readonly y: number;
+}
+
+// Estado del gancho para quien lo dibuja: hacia dónde va y cuánto se ha estirado (0..1; 1 = enganchado)
+export interface GrappleState {
+  targetX: number;
+  targetY: number;
+  extension: number;
+}
+
+interface ActiveGrapple {
+  target: GrappleTarget;
+  phase: 'extend' | 'pull';
+  startTime: number;
+  extendMs: number;
+  pullStartTime: number;
+  // Detección de atascos: la menor distancia alcanzada y desde cuándo no mejora
+  closestDistance: number;
+  noProgressSince: number;
+}
 
 type Direction = -1 | 1;
 
@@ -67,6 +118,7 @@ interface PlayerKeys {
   jump: Phaser.Input.Keyboard.Key;
   dash: Phaser.Input.Keyboard.Key;
   attack: Phaser.Input.Keyboard.Key;
+  grapple: Phaser.Input.Keyboard.Key;
 }
 
 // Finn el Humano. Su aspecto sale de PLAYER_SHEET / PLAYER_ANIMATIONS (config/assets.ts)
@@ -106,6 +158,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   // Objetivos ya golpeados en el ataque actual: cada golpe hace daño una sola vez
   private hitTargets = new Set<Phaser.GameObjects.GameObject>();
 
+  // Habilidades de Jake desbloqueadas. Las decide la escena (a partir del estado del mundo):
+  // el Player solo sabe si puede usarlas
+  private abilities = new Set<JakeAbility>();
+  private gliding = false;
+  // Anclaje al que apuntaría el gancho ahora mismo; lo elige la escena, que conoce el mapa
+  private grappleTarget: GrappleTarget | null = null;
+  private grapple: ActiveGrapple | null = null;
+  private nextGrappleTime = 0;
+
   // health: vida inicial (al cambiar de zona se conserva la que tenía; por defecto, la máxima)
   constructor(scene: Phaser.Scene, x: number, y: number, health = MAX_HEALTH) {
     super(scene, x, y, PLAYER_SHEET.key);
@@ -125,13 +186,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .setVisible(false);
 
     const keyboard = scene.input.keyboard!;
-    const { A, D, SPACE, SHIFT, J } = Phaser.Input.Keyboard.KeyCodes;
+    const { A, D, SPACE, SHIFT, J, K } = Phaser.Input.Keyboard.KeyCodes;
     this.keys = {
       left: keyboard.addKey(A),
       right: keyboard.addKey(D),
       jump: keyboard.addKey(SPACE),
       dash: keyboard.addKey(SHIFT),
       attack: keyboard.addKey(J),
+      grapple: keyboard.addKey(K),
     };
   }
 
@@ -156,14 +218,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const jumpReleased = Phaser.Input.Keyboard.JustUp(this.keys.jump);
     const dashPressed = Phaser.Input.Keyboard.JustDown(this.keys.dash);
     const attackPressed = Phaser.Input.Keyboard.JustDown(this.keys.attack);
+    const grapplePressed = Phaser.Input.Keyboard.JustDown(this.keys.grapple);
 
     this.updateGroundState();
     this.updateAttack(time);
     this.updateDamageFeedback(time);
 
+    if (this.grapple) {
+      // Mientras Jake tira de Finn, el gancho manda: solo se puede soltar saltando
+      this.updateGrapple(time, jumpPressed);
+      return;
+    }
+
     if (this.isDashing) {
       // Durante el dash el jugador no controla nada: el dash manda sobre el movimiento y el salto
       if (time >= this.dashEndTime) this.endDash();
+      return;
+    }
+
+    if (grapplePressed && this.canGrapple(time)) {
+      this.startGrapple(time);
       return;
     }
 
@@ -175,6 +249,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (time >= this.horizontalInputLockedUntil) this.handleHorizontalMovement();
     this.updateWallSlide();
     this.handleJump(time, jumpPressed, jumpReleased);
+    this.updateGlide(time);
 
     if (attackPressed && time >= this.nextAttackTime) this.startAttack(time);
   }
@@ -208,6 +283,42 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.isWallSliding ? this.wallDirection : 0;
   }
 
+  // ── Habilidades de Jake (API para la escena) ──
+
+  unlockAbility(ability: JakeAbility): void {
+    this.abilities.add(ability);
+  }
+
+  hasAbility(ability: JakeAbility): boolean {
+    return this.abilities.has(ability);
+  }
+
+  get isGliding(): boolean {
+    return this.gliding;
+  }
+
+  get isGrappling(): boolean {
+    return this.grapple !== null;
+  }
+
+  // Si ahora mismo podría lanzar el gancho (sin contar si hay anclaje): para resaltar el objetivo
+  get canAimGrapple(): boolean {
+    return this.hasAbility('grapple') && !this.isDead && this.active && !this.grapple && !this.isDashing;
+  }
+
+  setGrappleTarget(target: GrappleTarget | null): void {
+    this.grappleTarget = target;
+  }
+
+  get grappleState(): GrappleState | null {
+    const grapple = this.grapple;
+    if (!grapple) return null;
+
+    const extension =
+      grapple.phase === 'pull' ? 1 : Math.min(1, (this.scene.time.now - grapple.startTime) / grapple.extendMs);
+    return { targetX: grapple.target.x, targetY: grapple.target.y, extension };
+  }
+
   // fromX: posición X de quien hace daño, para empujar al jugador en sentido contrario
   takeDamage(amount: number, fromX: number): void {
     const time = this.scene.time.now;
@@ -224,9 +335,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.emit(PlayerEvents.DAMAGED);
 
-    // El golpe interrumpe dash y wall slide: el retroceso manda sobre cualquier otro movimiento
+    // El golpe interrumpe dash, wall slide, planeo y gancho: el retroceso manda sobre cualquier otro movimiento
     if (this.isDashing) this.endDash();
     this.isWallSliding = false;
+    this.endGlide();
+    this.cancelGrapple(time);
 
     const away = this.x >= fromX ? 1 : -1;
     this.setVelocity(away * KNOCKBACK_VELOCITY_X, KNOCKBACK_VELOCITY_Y);
@@ -266,12 +379,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private handleHorizontalMovement(): void {
     const { left, right } = this.keys;
+    const speed = this.gliding ? GLIDE_MOVE_SPEED : MOVE_SPEED;
 
     if (left.isDown && !right.isDown) {
-      this.setVelocityX(-MOVE_SPEED);
+      this.setVelocityX(-speed);
       this.setFlipX(true);
     } else if (right.isDown && !left.isDown) {
-      this.setVelocityX(MOVE_SPEED);
+      this.setVelocityX(speed);
       this.setFlipX(false);
     } else {
       this.setVelocityX(0);
@@ -341,6 +455,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private startDash(time: number): void {
+    this.endGlide();
     this.isDashing = true;
     this.isWallSliding = false;
     this.dashEndTime = time + DASH_DURATION_MS;
@@ -388,6 +503,138 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.attackHitbox.setPosition(hitbox.centerX, hitbox.centerY);
   }
 
+  // ───────────────────────────── Jake Ala Delta ─────────────────────────────
+
+  // Se planea en el aire, sin saltos restantes y manteniendo el salto. Empieza al caer (no mientras
+  // aún sube por el doble salto) y se corta en cuanto deja de cumplirse cualquiera de las condiciones
+  private updateGlide(time: number): void {
+    const canGlide =
+      this.hasAbility('glider') &&
+      !this.isOnGround() &&
+      this.jumpsRemaining === 0 &&
+      !this.isWallSliding &&
+      this.keys.jump.isDown &&
+      time >= this.hurtUntil;
+
+    if (!this.gliding) {
+      if (!canGlide || this.body.velocity.y <= 0) return;
+      this.gliding = true;
+      this.emit(PlayerEvents.GLIDE_STARTED);
+    } else if (!canGlide) {
+      this.endGlide();
+      return;
+    }
+
+    this.setVelocityY(Math.min(this.body.velocity.y, GLIDE_MAX_FALL_SPEED));
+  }
+
+  private endGlide(): void {
+    if (!this.gliding) return;
+    this.gliding = false;
+    this.emit(PlayerEvents.GLIDE_ENDED);
+  }
+
+  // ───────────────────────────── Jake Gancho ─────────────────────────────
+
+  private canGrapple(time: number): boolean {
+    return this.canAimGrapple && this.grappleTarget !== null && time >= this.nextGrappleTime && time >= this.hurtUntil;
+  }
+
+  private startGrapple(time: number): void {
+    const target = this.grappleTarget!;
+    const distance = Phaser.Math.Distance.Between(this.x, this.y, target.x, target.y);
+
+    this.endGlide();
+    this.isWallSliding = false;
+    this.grapple = {
+      target,
+      phase: 'extend',
+      startTime: time,
+      extendMs: Math.max(GRAPPLE_MIN_EXTEND_MS, (distance / GRAPPLE_EXTEND_SPEED) * 1000),
+      pullStartTime: 0,
+      closestDistance: distance,
+      noProgressSince: time,
+    };
+
+    // Mientras el brazo se estira, Finn se queda suspendido: sin gravedad y quieto
+    this.body.setAllowGravity(false);
+    this.setVelocity(0, 0);
+    if (Math.abs(target.x - this.x) > 1) this.setFlipX(target.x < this.x);
+    this.emit(PlayerEvents.GRAPPLE_FIRED, target.x, target.y);
+  }
+
+  private updateGrapple(time: number, jumpPressed: boolean): void {
+    const grapple = this.grapple!;
+
+    if (grapple.phase === 'extend') {
+      if (time - grapple.startTime < grapple.extendMs) return;
+      grapple.phase = 'pull';
+      grapple.pullStartTime = time;
+      grapple.noProgressSince = time;
+      this.emit(PlayerEvents.GRAPPLE_ATTACHED, grapple.target.x, grapple.target.y);
+    }
+
+    // Saltar durante el tirón suelta el gancho antes de llegar, con el mismo impulso de salida
+    if (jumpPressed) {
+      this.releaseGrapple(time, true);
+      return;
+    }
+
+    const dx = grapple.target.x - this.x;
+    const dy = grapple.target.y - this.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance <= GRAPPLE_ARRIVE_DISTANCE || time - grapple.pullStartTime >= GRAPPLE_MAX_PULL_MS) {
+      this.releaseGrapple(time, true);
+      return;
+    }
+
+    // Las colisiones siguen activas durante el tirón: si una pared no le deja acercarse, se suelta
+    if (distance < grapple.closestDistance - 1) {
+      grapple.closestDistance = distance;
+      grapple.noProgressSince = time;
+    } else if (time - grapple.noProgressSince >= GRAPPLE_STUCK_MS) {
+      this.releaseGrapple(time, false);
+      return;
+    }
+
+    this.setVelocity((dx / distance) * GRAPPLE_PULL_SPEED, (dy / distance) * GRAPPLE_PULL_SPEED);
+  }
+
+  // withExitBoost: al llegar o al soltarse saltando sale despedido; si se atasca, solo recupera la gravedad
+  private releaseGrapple(time: number, withExitBoost: boolean): void {
+    const grapple = this.grapple;
+    if (!grapple) return;
+
+    this.grapple = null;
+    this.body.setAllowGravity(true);
+    this.nextGrappleTime = time + GRAPPLE_COOLDOWN_MS;
+
+    if (withExitBoost) {
+      const dx = grapple.target.x - this.x;
+      // Hacia el lado al que iba; si el tirón era casi vertical, hacia donde mira
+      const direction = Math.abs(dx) > 8 ? Math.sign(dx) : this.flipX ? -1 : 1;
+      this.setVelocity(direction * GRAPPLE_EXIT_VELOCITY_X, GRAPPLE_EXIT_VELOCITY_Y);
+      this.horizontalInputLockedUntil = Math.max(this.horizontalInputLockedUntil, time + GRAPPLE_EXIT_INPUT_LOCK_MS);
+      // Engancharse recarga el salto aéreo y el dash, como agarrarse a una pared
+      this.jumpsRemaining = Math.max(this.jumpsRemaining, MAX_JUMPS - 1);
+      this.hasAirDash = true;
+    } else {
+      this.setVelocity(0, 0);
+    }
+
+    this.emit(PlayerEvents.GRAPPLE_RELEASED, withExitBoost);
+  }
+
+  // Corta el gancho sin impulso (golpe, muerte): el retroceso o la caída mandan
+  private cancelGrapple(time: number): void {
+    if (!this.grapple) return;
+    this.grapple = null;
+    this.body.setAllowGravity(true);
+    this.nextGrappleTime = time + GRAPPLE_COOLDOWN_MS;
+    this.emit(PlayerEvents.GRAPPLE_RELEASED, false);
+  }
+
   // Solo lee el estado, no lo cambia: las animaciones nunca alteran la física ni el control
   private updateAnimation(time: number): void {
     const key = this.pickAnimation(time);
@@ -399,6 +646,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private pickAnimation(time: number): string {
     if (this.isDead || time < this.hurtUntil) return PLAYER_ANIMS.hurt;
     if (this.isDashing) return PLAYER_ANIMS.dash;
+    // Con el gancho, Finn va estirado como en el salto; planeando cuelga del ala como al caer
+    if (this.grapple) return PLAYER_ANIMS.jump;
     if (this.isAttacking) return PLAYER_ANIMS.attack;
     if (!this.isOnGround()) return this.body.velocity.y < 0 ? PLAYER_ANIMS.jump : PLAYER_ANIMS.fall;
     return this.body.velocity.x !== 0 ? PLAYER_ANIMS.run : PLAYER_ANIMS.idle;
@@ -421,6 +670,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private die(): void {
     this.isDead = true;
     this.isWallSliding = false;
+    this.endGlide();
+    this.cancelGrapple(this.scene.time.now);
     if (this.isDashing) this.endDash();
     this.isAttacking = false;
     this.attackHitbox.setVisible(false);

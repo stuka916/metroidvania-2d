@@ -1,0 +1,29 @@
+// Habilidades de Jake que Finn desbloquea durante la partida. Un solo sitio con su nombre, el flag
+// persistente que las guarda (state/worldState.ts) y la ayuda que se enseña al conseguirlas
+
+export const JAKE_ABILITIES = {
+  glider: {
+    flag: 'jakeGliderUnlocked',
+    name: 'Jake Ala Delta',
+    hint: 'Tras el doble salto, mantén ESPACIO para planear',
+    hudLabel: 'Planeo: mantener ESPACIO',
+  },
+  grapple: {
+    flag: 'jakeGrappleUnlocked',
+    name: 'Jake Gancho',
+    hint: 'Pulsa K cerca de un anclaje para lanzarte hacia él',
+    hudLabel: 'Gancho: K',
+  },
+} as const;
+
+export type JakeAbility = keyof typeof JAKE_ABILITIES;
+export type JakeAbilityFlag = (typeof JAKE_ABILITIES)[JakeAbility]['flag'];
+
+export const JAKE_ABILITY_LIST = Object.keys(JAKE_ABILITIES) as JakeAbility[];
+
+// Acepta tanto el nombre corto ("glider") como el del flag ("jakeGliderUnlocked"): así en Tiled
+// vale cualquiera de los dos en la propiedad "ability" de un pickup
+export function parseJakeAbility(value: string | undefined): JakeAbility | undefined {
+  if (!value) return undefined;
+  return JAKE_ABILITY_LIST.find((ability) => ability === value || JAKE_ABILITIES[ability].flag === value);
+}

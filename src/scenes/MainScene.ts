@@ -16,7 +16,13 @@ import { HealthHud } from '../ui/HealthHud';
 import { BossHealthBar } from '../ui/BossHealthBar';
 import { SoundFx } from '../audio/SoundFx';
 import { Effects } from '../effects/Effects';
-import { hasWorldFlag, setWorldFlag } from '../state/worldState';
+import { hasWorldFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
+import { JAKE_ABILITIES, JAKE_ABILITY_LIST, parseJakeAbility, type JakeAbility } from '../config/abilities';
+import { DEBUG_ENABLED, DEBUG_UNLOCK_ABILITIES_KEY } from '../config/debug';
+import { JakeCompanion } from '../entities/JakeCompanion';
+import { GrappleAnchor, findGrappleTarget } from '../world/GrappleAnchor';
+import { AbilityPickup } from '../world/AbilityPickup';
+import { AbilityHud } from '../ui/AbilityHud';
 
 // Qué zona cargar y dónde aparecer. Se pasa al arrancar/reiniciar la escena: scene.start(SCENES.GAME, data)
 export interface LevelData {
@@ -43,6 +49,12 @@ const WALL_DUST_INTERVAL_MS = 70;
 const PLAYER_COLOR = 0x4fc3f7;
 // Barra del jefe: centrada, cerca del borde inferior de la pantalla
 const BOSS_BAR_BOTTOM_MARGIN = 28;
+// Altura de los carteles (nombre de zona, avisos del jefe, habilidades)
+const BANNER_Y = 110;
+// Las habilidades de Jake se listan bajo la vida
+const ABILITY_HUD_OFFSET_Y = 28;
+// Naranja de Jake: partículas al desbloquear una habilidad
+const JAKE_COLOR = 0xffb300;
 
 // Suavizado de la cámara: 1 = pegada al jugador, valores bajos = más suave (0.1 ≈ alcanza el 10% de la distancia por frame)
 const CAMERA_LERP = 0.1;
@@ -65,8 +77,11 @@ export class MainScene extends Phaser.Scene {
   private levers: Lever[] = [];
   private gates: Gate[] = [];
   private doors: Door[] = [];
+  private grappleAnchors: GrappleAnchor[] = [];
+  private abilityPickups: AbilityPickup[] = [];
   private projectiles!: ProjectilePool;
   private healthHud!: HealthHud;
+  private abilityHud!: AbilityHud;
   // Se crea al despertar a un jefe; null si no hay ninguno activo
   private bossBar: BossHealthBar | null = null;
   private sfx!: SoundFx;
@@ -74,6 +89,8 @@ export class MainScene extends Phaser.Scene {
 
   private pauseKeys!: Phaser.Input.Keyboard.Key[];
   private interactKey!: Phaser.Input.Keyboard.Key;
+  // Solo existe en `npm run dev` (config/debug.ts)
+  private debugUnlockKey: Phaser.Input.Keyboard.Key | null = null;
   // Durante un fundido (muerte o cambio de zona) se ignoran la pausa y las puertas
   private isTransitioning = false;
   private nextWallDustTime = 0;
@@ -94,6 +111,8 @@ export class MainScene extends Phaser.Scene {
     this.levers = [];
     this.gates = [];
     this.doors = [];
+    this.grappleAnchors = [];
+    this.abilityPickups = [];
     this.bossBar = null;
     this.isTransitioning = false;
     this.nextWallDustTime = 0;
@@ -125,6 +144,9 @@ export class MainScene extends Phaser.Scene {
     this.resolvePlayerAttack();
     this.updateDoors();
     this.updateWallDust(time);
+    this.updateGrappleTarget();
+    this.updateAbilityPickups();
+    this.updateDebugKeys();
   }
 
   // ───────────────────────────── Mapa y entidades ─────────────────────────────
@@ -159,6 +181,11 @@ export class MainScene extends Phaser.Scene {
       spawns.find((object) => object.name === this.level.spawn) ?? spawns.find((object) => object.name === 'start') ?? spawns[0];
     if (!spawn) throw new Error(`El mapa "${this.level.map}" no tiene ningún objeto de tipo "spawn"`);
     this.player = new Player(this, spawn.x ?? 0, spawn.y ?? 0, this.level.health);
+    // Las habilidades ya conseguidas (estado del mundo) se le pasan al Player, que no lee el registry
+    for (const ability of JAKE_ABILITY_LIST) {
+      if (isAbilityUnlocked(this.registry, ability)) this.player.unlockAbility(ability);
+    }
+    new JakeCompanion(this, this.player);
 
     for (const object of objects) {
       const x = object.x ?? 0;
@@ -192,6 +219,14 @@ export class MainScene extends Phaser.Scene {
           break;
         case 'door':
           this.createDoor(object);
+          break;
+        // Se aceptan las dos grafías, por comodidad al escribirlo en Tiled
+        case 'grapple-anchor':
+        case 'grapple_anchor':
+          this.grappleAnchors.push(new GrappleAnchor(this, x, y));
+          break;
+        case 'ability':
+          this.createAbilityPickup(object);
           break;
         default:
           console.warn(`Tipo de objeto desconocido en Tiled: "${object.type}" (${object.name})`);
@@ -302,6 +337,27 @@ export class MainScene extends Phaser.Scene {
     this.doors.push(new Door(this, (object.x ?? 0) + width / 2, (object.y ?? 0) + height / 2, targetMap, targetSpawn));
   }
 
+  // Punto = pickup visible centrado en (x, y); rectángulo = zona invisible (en Tiled, esquina superior izquierda)
+  private createAbilityPickup(object: Phaser.Types.Tilemaps.TiledObject): void {
+    const ability = parseJakeAbility(getTiledProperty<string>(object, 'ability'));
+    if (!ability) {
+      console.warn(`El pickup "${object.name}" tiene una habilidad no válida en la propiedad "ability"`);
+      return;
+    }
+    // Ya conseguida en esta partida: no vuelve a aparecer
+    if (isAbilityUnlocked(this.registry, ability)) return;
+
+    const x = object.x ?? 0;
+    const y = object.y ?? 0;
+    const width = object.width ?? 0;
+    const height = object.height ?? 0;
+    const pickup =
+      width > 0 && height > 0
+        ? new AbilityPickup(this, ability, new Phaser.Geom.Rectangle(x, y, width, height), false)
+        : AbilityPickup.at(this, ability, x, y);
+    this.abilityPickups.push(pickup);
+  }
+
   // ───────────────────────────── Colisiones y eventos ─────────────────────────────
 
   private setupCollisions(): void {
@@ -364,6 +420,25 @@ export class MainScene extends Phaser.Scene {
       this.cameras.main.shake(120, 0.006);
     });
 
+    player.on(PlayerEvents.GLIDE_STARTED, () => {
+      playAtPlayer(SFX.GLIDE);
+      // Jake se despliega desde la mochila: una bocanada de aire bajo el ala
+      this.effects.dust(player.x, player.y - 20, 6);
+    });
+
+    player.on(PlayerEvents.GRAPPLE_FIRED, () => playAtPlayer(SFX.GRAPPLE));
+
+    player.on(PlayerEvents.GRAPPLE_ATTACHED, (x: number, y: number) => {
+      // Tono más grave al enganchar: el mismo sonido sirve para lanzar y para tirar
+      this.sfx.play(SFX.GRAPPLE, { x, detune: -500, volume: 0.6 });
+      this.effects.sparks(x, y, 6);
+      this.cameras.main.shake(60, 0.002);
+    });
+
+    player.on(PlayerEvents.GRAPPLE_RELEASED, (withExitBoost: boolean) => {
+      if (withExitBoost) this.effects.dust(player.x, player.y, 6);
+    });
+
     player.once(PlayerEvents.DIED, () => {
       playAtPlayer(SFX.DEATH);
       this.effects.burst(player.x, player.y, PLAYER_COLOR, 32);
@@ -376,6 +451,7 @@ export class MainScene extends Phaser.Scene {
     const { ESC, P, W } = Phaser.Input.Keyboard.KeyCodes;
     this.pauseKeys = [keyboard.addKey(ESC), keyboard.addKey(P)];
     this.interactKey = keyboard.addKey(W);
+    this.debugUnlockKey = DEBUG_ENABLED ? keyboard.addKey(DEBUG_UNLOCK_ABILITIES_KEY) : null;
   }
 
   // ───────────────────────────── Lógica por frame ─────────────────────────────
@@ -456,6 +532,58 @@ export class MainScene extends Phaser.Scene {
     this.nextWallDustTime = time + WALL_DUST_INTERVAL_MS;
   }
 
+  // El escenario elige el anclaje del gancho (conoce el mapa); el Player solo recibe el objetivo
+  private updateGrappleTarget(): void {
+    const player = this.player;
+    const target = player.canAimGrapple
+      ? findGrappleTarget(this.grappleAnchors, player.x, player.y, player.flipX ? -1 : 1, (line) =>
+          this.groundLayer.getTilesWithinShape(line, { isColliding: true }).length > 0,
+        )
+      : null;
+
+    // Mientras tira, el gancho ya tiene su anclaje: se deja de resaltar el resto
+    for (const anchor of this.grappleAnchors) anchor.setHighlighted(anchor === target);
+    player.setGrappleTarget(target);
+  }
+
+  private updateAbilityPickups(): void {
+    if (this.abilityPickups.length === 0) return;
+
+    const { x, y, width, height } = this.player.body;
+    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
+
+    for (const pickup of [...this.abilityPickups]) {
+      if (!pickup.overlaps(playerBounds)) continue;
+      this.abilityPickups.splice(this.abilityPickups.indexOf(pickup), 1);
+      pickup.destroy();
+      this.grantAbility(pickup.ability, pickup.x, pickup.y);
+    }
+  }
+
+  // Desbloquea una habilidad: estado del mundo (persistente), Player, HUD y anuncio
+  private grantAbility(ability: JakeAbility, x: number, y: number): void {
+    this.player.unlockAbility(ability);
+    if (!unlockAbility(this.registry, ability)) return;
+
+    this.abilityHud.setAbilities((a) => this.player.hasAbility(a));
+    this.sfx.play(SFX.ABILITY, { x });
+    this.effects.burst(x, y, JAKE_COLOR, 20);
+    this.effects.sparks(x, y, 12);
+
+    const { name, hint } = JAKE_ABILITIES[ability];
+    this.showBanner(`¡${name}!`);
+    this.showBanner(hint, 16, BANNER_Y + 36);
+  }
+
+  private updateDebugKeys(): void {
+    if (!this.debugUnlockKey || !Phaser.Input.Keyboard.JustDown(this.debugUnlockKey)) return;
+
+    for (const ability of JAKE_ABILITY_LIST) this.grantAbility(ability, this.player.x, this.player.y - 30);
+    // Los pickups de habilidades ya desbloqueadas sobran
+    for (const pickup of this.abilityPickups) pickup.destroy();
+    this.abilityPickups = [];
+  }
+
   // ───────────────────────────── Transiciones ─────────────────────────────
 
   private openPause(): void {
@@ -498,6 +626,9 @@ export class MainScene extends Phaser.Scene {
     this.healthHud = new HealthHud(this, HUD_MARGIN, HUD_MARGIN, this.player.maxHealth);
     this.healthHud.setHealth(this.player.health);
 
+    this.abilityHud = new AbilityHud(this, HUD_MARGIN, HUD_MARGIN + ABILITY_HUD_OFFSET_Y);
+    this.abilityHud.setAbilities((ability) => this.player.hasAbility(ability));
+
     this.add
       .text(GAME_WIDTH - HUD_MARGIN, HUD_MARGIN, 'ESC · pausa', { fontFamily: 'monospace', fontSize: '14px', color: '#9e9eb8' })
       .setOrigin(1, 0)
@@ -509,9 +640,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   // Cartel que aparece y se desvanece: nombre de la zona al entrar, avisos del jefe...
-  private showBanner(text: string, fontSize = 26): void {
+  private showBanner(text: string, fontSize = 26, y = BANNER_Y): void {
     const banner = this.add
-      .text(GAME_WIDTH / 2, 110, text, { fontFamily: 'monospace', fontSize: `${fontSize}px`, color: '#ffffff' })
+      .text(GAME_WIDTH / 2, y, text, { fontFamily: 'monospace', fontSize: `${fontSize}px`, color: '#ffffff' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH)
