@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { SCENES } from '../config/sceneKeys';
-import { resetWorldFlags } from '../state/worldState';
-import { Menu } from '../ui/Menu';
-import type { LevelData } from './MainScene';
+import { continueGame, hasSave, startNewGame, type Checkpoint } from '../state/saveGame';
+import { Menu, type MenuOption } from '../ui/Menu';
 
 const FADE_MS = 300;
+// Panel de controles: teclas a la izquierda de esta columna y acciones a la derecha
+const CONTROLS_COLUMN_X = GAME_WIDTH / 2 - 70;
 
 const CONTROLS: [string, string][] = [
   ['A / D', 'Moverse'],
@@ -14,12 +15,15 @@ const CONTROLS: [string, string][] = [
   ['ESPACIO en pared', 'Wall jump'],
   ['SHIFT', 'Dash'],
   ['J', 'Atacar (también activa palancas)'],
-  ['W', 'Entrar por una puerta'],
+  ['ESPACIO mantenido', 'Planear tras el doble salto (con Jake)'],
+  ['K', 'Gancho hacia un anclaje (con Jake)'],
+  ['W', 'Entrar por una puerta / descansar'],
   ['ESC / P', 'Pausa'],
 ];
 
 export class MainMenuScene extends Phaser.Scene {
   private mainMenu!: Menu;
+  private newGamePanel!: Phaser.GameObjects.Container;
   private controlsPanel!: Phaser.GameObjects.Container;
   private isStarting = false;
 
@@ -43,10 +47,21 @@ export class MainMenuScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 225, 'prototipo', { fontFamily: 'monospace', fontSize: '18px', color: '#9e9eb8' })
       .setOrigin(0.5);
 
-    this.mainMenu = new Menu(this, GAME_WIDTH / 2, 340, [
-      { label: 'Jugar', onSelect: () => this.startGame() },
-      { label: 'Controles', onSelect: () => this.showControls(true) },
-    ]);
+    const controls: MenuOption = { label: 'Controles', onSelect: () => this.showControls(true) };
+    this.mainMenu = new Menu(
+      this,
+      GAME_WIDTH / 2,
+      340,
+      hasSave()
+        ? [
+            { label: 'Continuar', onSelect: () => this.startGame(() => continueGame(this.registry)) },
+            { label: 'Nueva partida', onSelect: () => this.showNewGameWarning(true) },
+            controls,
+          ]
+        : [{ label: 'Jugar', onSelect: () => this.startGame(() => startNewGame(this.registry)) }, controls],
+    );
+
+    this.newGamePanel = this.createNewGamePanel().setVisible(false);
 
     this.controlsPanel = this.createControlsPanel().setVisible(false);
 
@@ -59,21 +74,43 @@ export class MainMenuScene extends Phaser.Scene {
       .setOrigin(0.5);
   }
 
+  // Empezar de nuevo borra la partida guardada: se pide confirmación, con "Cancelar" ya elegido
+  private createNewGamePanel(): Phaser.GameObjects.Container {
+    const panel = this.add.container(0, 0);
+    panel.add(
+      this.add
+        .text(GAME_WIDTH / 2, 320, 'Se borrará la partida guardada', { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff' })
+        .setOrigin(0.5),
+    );
+    panel.add(
+      new Menu(this, GAME_WIDTH / 2, 380, [
+        { label: 'Cancelar', onSelect: () => this.showNewGameWarning(false) },
+        { label: 'Borrar y empezar', onSelect: () => this.startGame(() => startNewGame(this.registry)) },
+      ]),
+    );
+    return panel;
+  }
+
   private createControlsPanel(): Phaser.GameObjects.Container {
     const panel = this.add.container(0, 0);
     const lineStyle = { fontFamily: 'monospace', fontSize: '16px' };
 
-    panel.add(this.add.rectangle(GAME_WIDTH / 2, 380, 640, 330, 0x000000, 0.75).setStrokeStyle(1, 0x5c5c80));
+    panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x000000, 0.75).setStrokeStyle(1, 0x5c5c80));
 
     CONTROLS.forEach(([keys, action], i) => {
-      const y = 240 + i * 28;
-      panel.add(this.add.text(GAME_WIDTH / 2 - 20, y, keys, { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0));
-      panel.add(this.add.text(GAME_WIDTH / 2, y, action, { ...lineStyle, color: '#ffffff' }));
+      const y = 257 + i * 24;
+      panel.add(this.add.text(CONTROLS_COLUMN_X - 20, y, keys, { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0));
+      panel.add(this.add.text(CONTROLS_COLUMN_X, y, action, { ...lineStyle, color: '#ffffff' }));
     });
 
     // Un Menu dentro de otro contenedor: al ocultar el panel, el Menu deja de responder al teclado
-    panel.add(new Menu(this, GAME_WIDTH / 2, 500, [{ label: 'Volver', onSelect: () => this.showControls(false) }]));
+    panel.add(new Menu(this, GAME_WIDTH / 2, 520, [{ label: 'Volver', onSelect: () => this.showControls(false) }]));
     return panel;
+  }
+
+  private showNewGameWarning(visible: boolean): void {
+    this.newGamePanel.setVisible(visible);
+    this.mainMenu.setVisible(!visible);
   }
 
   private showControls(visible: boolean): void {
@@ -81,14 +118,13 @@ export class MainMenuScene extends Phaser.Scene {
     this.mainMenu.setVisible(!visible);
   }
 
-  private startGame(): void {
+  // prepare deja listo el estado del mundo (partida nueva o guardada) y dice dónde aparecer
+  private startGame(prepare: () => Checkpoint | null): void {
     if (this.isStarting) return;
     this.isStarting = true;
 
-    // Partida nueva: palancas y barreras vuelven a su estado inicial
-    resetWorldFlags(this.registry);
-
-    const level: LevelData = { map: 'level1', spawn: 'start' };
+    // La partida guardada pudo desaparecer con el menú abierto (p. ej. borrada desde otra pestaña)
+    const level = prepare() ?? startNewGame(this.registry);
     this.cameras.main.fadeOut(FADE_MS, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.start(SCENES.GAME, level);

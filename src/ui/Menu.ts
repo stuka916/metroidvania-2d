@@ -43,7 +43,7 @@ export class Menu extends Phaser.GameObjects.Container {
 
   // Función flecha como propiedad: mantiene "this" y es la misma referencia para on() y off()
   private handleKey = (event: KeyboardEvent): void => {
-    if (!this.visible) return;
+    if (!this.isShown()) return;
 
     switch (event.code) {
       case 'ArrowUp':
@@ -60,6 +60,16 @@ export class Menu extends Phaser.GameObjects.Container {
         break;
     }
   };
+
+  // Ocultar un contenedor no cambia el "visible" de sus hijos: hay que mirar también los contenedores padre
+  private isShown(): boolean {
+    let object: Phaser.GameObjects.Container | null = this;
+    while (object) {
+      if (!object.visible) return false;
+      object = object.parentContainer;
+    }
+    return true;
+  }
 
   private select(index: number): void {
     this.selectedIndex = index;

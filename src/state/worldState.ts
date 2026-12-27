@@ -7,7 +7,7 @@ import { JAKE_ABILITIES, type JakeAbility } from '../config/abilities';
 
 const FLAGS_KEY = 'world-flags';
 
-function getFlags(registry: Phaser.Data.DataManager): string[] {
+export function getWorldFlags(registry: Phaser.Data.DataManager): string[] {
   return (registry.get(FLAGS_KEY) as string[] | undefined) ?? [];
 }
 
@@ -15,12 +15,17 @@ export function resetWorldFlags(registry: Phaser.Data.DataManager): void {
   registry.set(FLAGS_KEY, []);
 }
 
+// Al continuar una partida guardada (state/saveGame.ts)
+export function restoreWorldFlags(registry: Phaser.Data.DataManager, flags: readonly string[]): void {
+  registry.set(FLAGS_KEY, [...flags]);
+}
+
 export function hasWorldFlag(registry: Phaser.Data.DataManager, flag: string): boolean {
-  return getFlags(registry).includes(flag);
+  return getWorldFlags(registry).includes(flag);
 }
 
 export function setWorldFlag(registry: Phaser.Data.DataManager, flag: string): void {
-  const flags = getFlags(registry);
+  const flags = getWorldFlags(registry);
   if (!flags.includes(flag)) registry.set(FLAGS_KEY, [...flags, flag]);
 }
 

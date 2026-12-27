@@ -319,6 +319,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return { targetX: grapple.target.x, targetY: grapple.target.y, extension };
   }
 
+  // Recupera toda la vida (puntos de descanso)
+  restoreHealth(): void {
+    if (this.isDead) return;
+    this.currentHealth = this.maxHealth;
+    this.emit(PlayerEvents.HEALTH_CHANGED, this.currentHealth, this.maxHealth);
+  }
+
   // fromX: posición X de quien hace daño, para empujar al jugador en sentido contrario
   takeDamage(amount: number, fromX: number): void {
     const time = this.scene.time.now;

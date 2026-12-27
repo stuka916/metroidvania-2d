@@ -12,11 +12,13 @@ import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Pro
 import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
 import { Door } from '../world/Door';
+import { RestPoint } from '../world/RestPoint';
 import { HealthHud } from '../ui/HealthHud';
 import { BossHealthBar } from '../ui/BossHealthBar';
 import { SoundFx } from '../audio/SoundFx';
 import { Effects } from '../effects/Effects';
 import { hasWorldFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
+import { getCheckpoint, setCheckpoint, saveProgress } from '../state/saveGame';
 import { JAKE_ABILITIES, JAKE_ABILITY_LIST, parseJakeAbility, type JakeAbility } from '../config/abilities';
 import { DEBUG_ENABLED, DEBUG_UNLOCK_ABILITIES_KEY } from '../config/debug';
 import { JakeCompanion } from '../entities/JakeCompanion';
@@ -27,7 +29,7 @@ import { AbilityHud } from '../ui/AbilityHud';
 // Qué zona cargar y dónde aparecer. Se pasa al arrancar/reiniciar la escena: scene.start(SCENES.GAME, data)
 export interface LevelData {
   map: MapKey;
-  // Nombre del objeto "spawn" de Tiled donde aparece el jugador
+  // Nombre del objeto "spawn" (o "rest") de Tiled donde aparece el jugador
   spawn: string;
   // Vida con la que entra (al cruzar una puerta se conserva); sin valor = vida completa
   health?: number;
@@ -55,6 +57,10 @@ const BANNER_Y = 110;
 const ABILITY_HUD_OFFSET_Y = 28;
 // Naranja de Jake: partículas al desbloquear una habilidad
 const JAKE_COLOR = 0xffb300;
+// Verde de BMO: partículas al descansar
+const REST_COLOR = 0x63bda4;
+// Tras descansar se ignora W un momento, para no amontonar carteles
+const REST_COOLDOWN_MS = 2200;
 
 // Suavizado de la cámara: 1 = pegada al jugador, valores bajos = más suave (0.1 ≈ alcanza el 10% de la distancia por frame)
 const CAMERA_LERP = 0.1;
@@ -77,6 +83,7 @@ export class MainScene extends Phaser.Scene {
   private levers: Lever[] = [];
   private gates: Gate[] = [];
   private doors: Door[] = [];
+  private restPoints: RestPoint[] = [];
   private grappleAnchors: GrappleAnchor[] = [];
   private abilityPickups: AbilityPickup[] = [];
   private projectiles!: ProjectilePool;
@@ -94,6 +101,7 @@ export class MainScene extends Phaser.Scene {
   // Durante un fundido (muerte o cambio de zona) se ignoran la pausa y las puertas
   private isTransitioning = false;
   private nextWallDustTime = 0;
+  private nextRestTime = 0;
 
   constructor() {
     super({ key: SCENES.GAME });
@@ -111,11 +119,13 @@ export class MainScene extends Phaser.Scene {
     this.levers = [];
     this.gates = [];
     this.doors = [];
+    this.restPoints = [];
     this.grappleAnchors = [];
     this.abilityPickups = [];
     this.bossBar = null;
     this.isTransitioning = false;
     this.nextWallDustTime = 0;
+    this.nextRestTime = 0;
 
     this.cameras.main.fadeIn(ZONE_FADE_MS);
 
@@ -142,7 +152,7 @@ export class MainScene extends Phaser.Scene {
     }
 
     this.resolvePlayerAttack();
-    this.updateDoors();
+    this.updateInteractions(time);
     this.updateWallDust(time);
     this.updateGrappleTarget();
     this.updateAbilityPickups();
@@ -178,7 +188,8 @@ export class MainScene extends Phaser.Scene {
     // El jugador va primero: los enemigos que le disparan necesitan una referencia a él
     const spawns = objects.filter((object) => object.type === 'spawn');
     const spawn =
-      spawns.find((object) => object.name === this.level.spawn) ?? spawns.find((object) => object.name === 'start') ?? spawns[0];
+      // También se puede aparecer en un punto de descanso (al morir o al continuar la partida)
+      objects.find((object) => (object.type === 'spawn' || object.type === 'rest') && object.name === this.level.spawn) ?? spawns.find((object) => object.name === 'start') ?? spawns[0];
     if (!spawn) throw new Error(`El mapa "${this.level.map}" no tiene ningún objeto de tipo "spawn"`);
     this.player = new Player(this, spawn.x ?? 0, spawn.y ?? 0, this.level.health);
     // Las habilidades ya conseguidas (estado del mundo) se le pasan al Player, que no lee el registry
@@ -219,6 +230,9 @@ export class MainScene extends Phaser.Scene {
           break;
         case 'door':
           this.createDoor(object);
+          break;
+        case 'rest':
+          this.restPoints.push(new RestPoint(this, x, y, object.name));
           break;
         // Se aceptan las dos grafías, por comodidad al escribirlo en Tiled
         case 'grapple-anchor':
@@ -283,6 +297,7 @@ export class MainScene extends Phaser.Scene {
 
     boss.once(EnemyEvents.DIED, () => {
       setWorldFlag(this.registry, this.bossFlag(object.name));
+      saveProgress(this.registry);
       this.sfx.play(SFX.DEATH, { x: boss.x });
       this.cameras.main.shake(400, 0.01);
       this.bossBar?.hide();
@@ -492,6 +507,7 @@ export class MainScene extends Phaser.Scene {
     this.effects.sparks(lever.x, lever.y, 8);
     // Se guarda en el estado del mundo: la barrera seguirá abierta al volver a esta zona
     setWorldFlag(this.registry, this.gateFlag(lever.target));
+    saveProgress(this.registry);
 
     const targets = this.gates.filter((gate) => gate.name === lever.target);
     if (targets.length === 0) console.warn(`La palanca apunta a "${lever.target}", que no existe en este mapa`);
@@ -505,7 +521,8 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
-  private updateDoors(): void {
+  // Puertas y puntos de descanso: se usan con W al estar delante
+  private updateInteractions(time: number): void {
     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
     // quedaría "pendiente" y se dispararía al llegar a ella
     const interactPressed = Phaser.Input.Keyboard.JustDown(this.interactKey);
@@ -521,6 +538,27 @@ export class MainScene extends Phaser.Scene {
         return;
       }
     }
+
+    for (const restPoint of this.restPoints) {
+      const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, restPoint.getBounds());
+      const canRest = inFront && this.player.health > 0 && time >= this.nextRestTime;
+      restPoint.setPromptVisible(canRest);
+      if (canRest && interactPressed) this.rest(restPoint, time);
+    }
+  }
+
+  // Cura, guarda la partida y fija dónde se reaparece al morir
+  private rest(restPoint: RestPoint, time: number): void {
+    this.nextRestTime = time + REST_COOLDOWN_MS;
+    restPoint.setPromptVisible(false);
+
+    this.player.restoreHealth();
+    setCheckpoint(this.registry, { map: this.level.map, spawn: restPoint.name });
+    const saved = saveProgress(this.registry);
+
+    this.sfx.play(SFX.ABILITY, { x: restPoint.x, detune: -300, volume: 0.6 });
+    this.effects.burst(restPoint.x, restPoint.y, REST_COLOR, 14);
+    this.showBanner(saved ? 'Partida guardada' : 'No se ha podido guardar en este navegador', 20, BANNER_Y + 36);
   }
 
   // Polvo continuo mientras se desliza por una pared (a intervalos para no saturar)
@@ -564,6 +602,7 @@ export class MainScene extends Phaser.Scene {
   private grantAbility(ability: JakeAbility, x: number, y: number): void {
     this.player.unlockAbility(ability);
     if (!unlockAbility(this.registry, ability)) return;
+    saveProgress(this.registry);
 
     this.abilityHud.setAbilities((a) => this.player.hasAbility(a));
     this.sfx.play(SFX.ABILITY, { x });
@@ -606,8 +645,8 @@ export class MainScene extends Phaser.Scene {
 
   private handlePlayerDeath(): void {
     this.isTransitioning = true;
-    // Reaparece en la entrada de la zona actual con la vida completa
-    const retry: LevelData = { map: this.level.map, spawn: this.level.spawn };
+    // Reaparece en el último punto de descanso (o al principio, si no ha usado ninguno) con la vida completa
+    const retry: LevelData = getCheckpoint(this.registry);
     this.cameras.main.fadeOut(DEATH_FADE_MS, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart(retry));
   }
