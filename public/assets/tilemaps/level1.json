@@ -11,7 +11,7 @@
   "tilewidth": 32,
   "tileheight": 32,
   "nextlayerid": 3,
-  "nextobjectid": 15,
+  "nextobjectid": 17,
   "properties": [
     {
       "name": "zoneName",
@@ -1643,6 +1643,30 @@
           "name": "anchor-lever",
           "x": 1472,
           "y": 160,
+          "width": 0,
+          "height": 0,
+          "point": true
+        },
+        {
+          "id": 15,
+          "rotation": 0,
+          "visible": true,
+          "type": "rest",
+          "name": "rest-start",
+          "x": 48,
+          "y": 556,
+          "width": 0,
+          "height": 0,
+          "point": true
+        },
+        {
+          "id": 16,
+          "rotation": 0,
+          "visible": true,
+          "type": "rest",
+          "name": "rest-east",
+          "x": 2000,
+          "y": 556,
           "width": 0,
           "height": 0,
           "point": true

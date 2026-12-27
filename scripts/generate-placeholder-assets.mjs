@@ -607,7 +607,7 @@ const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
 // (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
-const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28 };
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -730,6 +730,9 @@ function level1() {
       point('grapple-anchor', 'anchor-mid', 26 * TILE, 7 * TILE, 0),
       point('grapple-anchor', 'anchor-pillar', 30 * TILE, 3 * TILE, 0),
       point('grapple-anchor', 'anchor-lever', 46 * TILE, 5 * TILE, 0),
+      // Puntos de descanso (BMO): junto al inicio y antes de la puerta a la caverna
+      point('rest', 'rest-start', 1.5 * TILE, FLOOR_Y, HEIGHTS.rest),
+      point('rest', 'rest-east', 62.5 * TILE, FLOOR_Y, HEIGHTS.rest),
     ],
   });
 }
@@ -766,6 +769,8 @@ function level2() {
       point('grapple-anchor', 'anchor-cave-2', 11 * TILE, 8 * TILE, 0),
       point('grapple-anchor', 'anchor-cave-3', 18 * TILE, 6 * TILE, 0),
       point('grapple-anchor', 'anchor-cave-4', 25 * TILE, 4 * TILE, 0),
+      // Punto de descanso a la entrada, fuera del alcance al que se despierta el Rey Hielo
+      point('rest', 'rest-cave', 6 * TILE, FLOOR_Y, HEIGHTS.rest),
     ],
   });
 }
