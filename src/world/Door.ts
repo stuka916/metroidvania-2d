@@ -8,7 +8,7 @@ const HEIGHT = 64;
 const LOCKED_TINT = 0x777788;
 const LOCKED_TEXT = 'Cerrada · vence al jefe';
 
-// Puerta que lleva a otra zona: al pulsar W (o arriba en el mando) delante de ella se carga targetMap
+// Puerta que lleva a otra zona: al pulsar W (o △ en el mando) delante de ella se carga targetMap
 // y el jugador aparece en el spawn targetSpawn de ese mapa
 export class Door extends Phaser.GameObjects.Image {
   readonly targetMap: MapKey;

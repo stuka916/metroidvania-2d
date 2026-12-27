@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 // Mando (PS4 u otro que el navegador reconozca con la distribución "standard"). Se lee una vez por frame
 // con la Gamepad API y se traduce a botones con nombre; quién los usa está en controls.ts
 
-export type PadButton = 'left' | 'right' | 'up' | 'down' | 'cross' | 'circle' | 'square' | 'triangle' | 'r2' | 'options';
+export type PadButton = 'left' | 'right' | 'up' | 'down' | 'cross' | 'circle' | 'square' | 'triangle' | 'r1' | 'r2' | 'options';
 export type InputDevice = 'keyboard' | 'pad';
 
 // Posición de cada botón en la distribución "standard"
@@ -12,6 +12,7 @@ const BUTTONS: Record<PadButton, number> = {
   circle: 1,
   square: 2,
   triangle: 3,
+  r1: 5,
   r2: 7,
   options: 9,
   up: 12,
@@ -25,8 +26,6 @@ const PAD_BUTTONS = Object.keys(BUTTONS) as PadButton[];
 // el temblor del dedo cerca del límite daría pulsaciones repetidas
 const STICK_PRESS = 0.45;
 const STICK_RELEASE = 0.3;
-// Hacia arriba cruza puertas: se exige un gesto claro, para no entrar sin querer al correr en diagonal
-const STICK_UP_PRESS = 0.7;
 
 let held = new Set<PadButton>();
 let previous = new Set<PadButton>();
@@ -56,7 +55,7 @@ function isHeld(pad: Gamepad, button: PadButton): boolean {
     case 'down':
       return y > threshold;
     case 'up':
-      return y < -(held.has('up') ? STICK_RELEASE : STICK_UP_PRESS) && Math.abs(y) > Math.abs(x);
+      return y < -threshold;
     default:
       return false;
   }

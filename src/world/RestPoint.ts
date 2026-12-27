@@ -6,7 +6,7 @@ const WIDTH = 30;
 // Igual que el body del jugador: así el punto de Tiled sirve también para que aparezca justo ahí
 const HEIGHT = 40;
 
-// Punto de descanso (BMO): al pulsar W (o arriba en el mando) delante de él, Finn se cura, se guarda la partida
+// Punto de descanso (BMO): al pulsar W (o △ en el mando) delante de él, Finn se cura, se guarda la partida
 // y pasa a ser donde reaparece al morir. name = nombre del objeto en Tiled
 export class RestPoint extends Phaser.GameObjects.Image {
   private prompt: Phaser.GameObjects.Text;

@@ -786,7 +786,7 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
-  // Puertas y puntos de descanso: se usan con W (o arriba en el mando) al estar delante
+  // Puertas y puntos de descanso: se usan con W (o △ en el mando) al estar delante
   private updateInteractions(time: number): void {
     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
     // quedaría "pendiente" y se dispararía al llegar a ella

@@ -9,10 +9,10 @@ const ACTIONS = {
   right: { keys: [D], buttons: ['right'] },
   down: { keys: [S], buttons: ['down'] },
   jump: { keys: [SPACE], buttons: ['cross'] },
-  dash: { keys: [SHIFT], buttons: ['r2', 'circle'] },
+  dash: { keys: [SHIFT], buttons: ['r2'] },
   attack: { keys: [J], buttons: ['square'] },
-  grapple: { keys: [K], buttons: ['triangle'] },
-  interact: { keys: [W], buttons: ['up'] },
+  grapple: { keys: [K], buttons: ['r1'] },
+  interact: { keys: [W], buttons: ['triangle'] },
   pause: { keys: [ESC, P], buttons: ['options'] },
 } satisfies Record<string, { keys: number[]; buttons: PadButton[] }>;
 
@@ -46,7 +46,7 @@ export class Controls<T extends Action> {
 // Cómo se llama cada control en los carteles, según lo que se esté usando
 const LABELS = {
   keyboard: { jump: 'ESPACIO', attack: 'J', grapple: 'K', down: 'S', interact: 'W', pause: 'ESC' },
-  pad: { jump: '✕', attack: '☐', grapple: '△', down: 'ABAJO', interact: 'ARRIBA', pause: 'OPTIONS' },
+  pad: { jump: '✕', attack: '☐', grapple: 'R1', down: 'ABAJO', interact: '△', pause: 'OPTIONS' },
 } satisfies Record<InputDevice, Partial<Record<Action, string>>>;
 
 export type ControlLabels = Record<keyof (typeof LABELS)['keyboard'], string>;
