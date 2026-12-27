@@ -11,6 +11,7 @@ const BORDER_COLOR = 0xffffff;
 export class HealthHud extends Phaser.GameObjects.Container {
   private pips: Phaser.GameObjects.Rectangle[] = [];
   private counter: Phaser.GameObjects.Text;
+  private readonly pipsX: number;
 
   constructor(scene: Phaser.Scene, x: number, y: number, maxHealth: number) {
     super(scene, x, y);
@@ -20,27 +21,33 @@ export class HealthHud extends Phaser.GameObjects.Container {
     const label = scene.add.text(0, 0, 'VIDA', textStyle);
     this.add(label);
 
-    let pipX = label.width + LABEL_GAP;
-    for (let i = 0; i < maxHealth; i++) {
-      const pip = scene.add
-        .rectangle(pipX, 1, PIP_SIZE, PIP_SIZE, FULL_COLOR)
-        .setOrigin(0, 0)
-        .setStrokeStyle(1, BORDER_COLOR, 0.6);
-      this.pips.push(pip);
-      pipX += PIP_SIZE + PIP_GAP;
-    }
-    this.add(this.pips);
-
-    this.counter = scene.add.text(pipX + LABEL_GAP - PIP_GAP, 0, '', textStyle);
+    this.pipsX = label.width + LABEL_GAP;
+    this.counter = scene.add.text(0, 0, '', textStyle);
     this.add(this.counter);
 
     // El contenedor entero queda fijo en pantalla (sus hijos heredan el scrollFactor) y por encima del nivel
+    this.setHealth(maxHealth, maxHealth);
     this.setScrollFactor(0).setDepth(100);
-    this.setHealth(maxHealth);
   }
 
-  setHealth(health: number): void {
+  setHealth(health: number, maxHealth: number): void {
+    this.addPips(maxHealth);
     this.pips.forEach((pip, i) => pip.setFillStyle(i < health ? FULL_COLOR : EMPTY_COLOR));
     this.counter.setText(`${health}/${this.pips.length}`);
+  }
+
+  // Crea las casillas que falten (la vida máxima solo crece) y coloca el contador detrás
+  private addPips(maxHealth: number): void {
+    while (this.pips.length < maxHealth) {
+      const x = this.pipsX + this.pips.length * (PIP_SIZE + PIP_GAP);
+      const pip = this.scene.add
+        .rectangle(x, 1, PIP_SIZE, PIP_SIZE, FULL_COLOR)
+        .setOrigin(0, 0)
+        .setStrokeStyle(1, BORDER_COLOR, 0.6)
+        .setScrollFactor(0);
+      this.pips.push(pip);
+      this.add(pip);
+    }
+    this.counter.setX(this.pipsX + this.pips.length * (PIP_SIZE + PIP_GAP) - PIP_GAP + LABEL_GAP);
   }
 }

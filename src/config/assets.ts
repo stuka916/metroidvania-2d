@@ -4,6 +4,7 @@
 export const MAPS = {
   level1: 'assets/tilemaps/level1.json',
   level2: 'assets/tilemaps/level2.json',
+  level3: 'assets/tilemaps/level3.json',
 } as const;
 
 export type MapKey = keyof typeof MAPS;

@@ -5,6 +5,7 @@
 //   - public/assets/images/ice-king.png       → Rey Hielo, jefe de zona (frames de 64x64)
 //   - public/assets/tilemaps/level1.json      → mapas en formato Tiled JSON (ábrelos y edítalos con Tiled)
 //   - public/assets/tilemaps/level2.json
+//   - public/assets/tilemaps/level3.json
 //   - public/assets/audio/*.wav               → efectos de sonido estéreo sintetizados
 //
 // Uso: npm run assets:generate            (solo crea los archivos que faltan: nunca pisa arte ya existente)
@@ -607,7 +608,7 @@ const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
 // (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
-const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40 };
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40, heart: 24 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -771,12 +772,62 @@ function level2() {
       point('grapple-anchor', 'anchor-cave-4', 25 * TILE, 4 * TILE, 0),
       // Punto de descanso a la entrada, fuera del alcance al que se despierta el Rey Hielo
       point('rest', 'rest-cave', 6 * TILE, FLOOR_Y, HEIGHTS.rest),
+      // Al fondo de la chimenea: puerta a la zona 3, cerrada hasta derrotar al Rey Hielo
+      rect('door', 'door-to-level3', 37 * TILE, FLOOR_Y - 64, 40, 64, {
+        targetMap: 'level3',
+        targetSpawn: 'from-level2',
+        requiresBoss: 'ice-king',
+      }),
+      point('spawn', 'from-level3', 39 * TILE, FLOOR_Y, HEIGHTS.player),
+    ],
+  });
+}
+
+// Zona 3: Reino de Fuego. Dos lagos de lava que piden las habilidades de Jake, y un corazón al final.
+// Alcances de Finn sobre suelo llano: ~17 baldosas con doble salto y dash, ~28 si además planea
+function level3() {
+  const width = 110;
+  const LAKE_1 = [16, 34]; // 19 baldosas: hace falta el ala delta
+  const LAKE_2 = [54, 87]; // 34 baldosas bajo un techo macizo: ni planeando se llega, hace falta el gancho
+  const LAVA_Y = FLOOR_Y + 10;
+  const lava = (name, [from, to]) => rect('lava', name, from * TILE, LAVA_Y, (to - from + 1) * TILE, 19 * TILE - LAVA_Y);
+
+  return buildMap({
+    width,
+    properties: { zoneName: 'Zona 3 · Reino de Fuego', backgroundColor: '#2a0f12', tileTint: '#ff9c78' },
+    tiles: [
+      [0, width - 1, 19, 19, T.DIRT],
+      [0, width - 1, 0, 0, T.STONE], // techo
+      [0, LAKE_1[0] - 1, FLOOR_ROW, FLOOR_ROW, T.STONE],
+      [LAKE_1[1] + 1, LAKE_2[0] - 1, FLOOR_ROW, FLOOR_ROW, T.STONE],
+      [LAKE_2[1] + 1, width - 1, FLOOR_ROW, FLOOR_ROW, T.STONE],
+      [47, 91, 1, 10, T.STONE], // túnel: macizo hasta el techo para que no se pueda pasar por encima
+      [95, 98, 14, 14, T.WOOD], // subida hasta el corazón
+      [102, 105, 10, 10, T.WOOD],
+      [95, 98, 6, 6, T.WOOD],
+    ],
+    objects: [
+      point('spawn', 'from-level2', 4 * TILE, FLOOR_Y, HEIGHTS.player),
+      rect('door', 'door-to-level2', 1 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level2', targetSpawn: 'from-level3' }),
+      point('rest', 'rest-fire-west', 6.5 * TILE, FLOOR_Y, HEIGHTS.rest),
+      lava('lava-glide', LAKE_1),
+      point('rest', 'rest-fire-middle', 41 * TILE, FLOOR_Y, HEIGHTS.rest),
+      point('gunter', 'gunter-fire', 46.5 * TILE, FLOOR_Y, HEIGHTS.gunter, { patrolRange: 64 }),
+      lava('lava-grapple', LAKE_2),
+      // Cada anclaje a 240 px del anterior (alcance 260); sirven igual para la vuelta
+      point('grapple-anchor', 'anchor-fire-1', 60 * TILE, 14.5 * TILE, 0),
+      point('grapple-anchor', 'anchor-fire-2', 67.5 * TILE, 14.5 * TILE, 0),
+      point('grapple-anchor', 'anchor-fire-3', 75 * TILE, 14.5 * TILE, 0),
+      point('grapple-anchor', 'anchor-fire-4', 82.5 * TILE, 14.5 * TILE, 0),
+      point('shooter', 'shooter-fire', 107 * TILE, FLOOR_Y, HEIGHTS.shooter),
+      point('gunter', 'gunter-heart', 103.5 * TILE, 10 * TILE, HEIGHTS.gunter),
+      point('heart', 'heart-fire', 96.5 * TILE, 6 * TILE - 8, HEIGHTS.heart),
     ],
   });
 }
 
 function generateMaps() {
-  for (const [name, build] of Object.entries({ level1, level2 })) {
+  for (const [name, build] of Object.entries({ level1, level2, level3 })) {
     write(`tilemaps/${name}.json`, () => JSON.stringify(build(), null, 2));
   }
 }
