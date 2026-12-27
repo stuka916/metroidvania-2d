@@ -119,11 +119,34 @@ export const ICE_KING_ANIMATIONS: Record<IceKingAnimation, SheetAnimation> = {
 
 export const ICE_KING_ANIMS = animationKeys(ICE_KING_SHEET.key, ICE_KING_ANIMATIONS);
 
+// ── Jake el Perro (compañero: ala delta y gancho) ──
+// Frame de 64x64: Jake estirado como ala delta (más ancho que Finn) con un brazo que baja hasta la mochila.
+// No tiene body de colisión propio: es un adorno que sigue a Finn, así que nunca cambia su hitbox
+export const JAKE_SHEET = {
+  key: 'jake',
+  url: 'assets/images/jake.png',
+  frameWidth: 64,
+  frameHeight: 64,
+  columns: 4,
+} as const satisfies SpritesheetConfig;
+
+export type JakeAnimation = 'glide' | 'icon';
+
+export const JAKE_ANIMATIONS: Record<JakeAnimation, SheetAnimation> = {
+  // Ala delta: los bordes del ala suben y bajan
+  glide: { row: 0, frames: 4, frameRate: 10, repeat: -1 },
+  // Cabeza de Jake saliendo de la mochila: icono de los pickups de habilidad
+  icon: { row: 1, frames: 2, frameRate: 3, repeat: -1 },
+};
+
+export const JAKE_ANIMS = animationKeys(JAKE_SHEET.key, JAKE_ANIMATIONS);
+
 // Hojas que carga PreloadScene, cada una con sus animaciones
 export const SPRITESHEETS: readonly { sheet: SpritesheetConfig; animations: Record<string, SheetAnimation> }[] = [
   { sheet: PLAYER_SHEET, animations: PLAYER_ANIMATIONS },
   { sheet: GUNTER_SHEET, animations: GUNTER_ANIMATIONS },
   { sheet: ICE_KING_SHEET, animations: ICE_KING_ANIMATIONS },
+  { sheet: JAKE_SHEET, animations: JAKE_ANIMATIONS },
 ];
 
 export const SFX = {
@@ -139,6 +162,9 @@ export const SFX = {
   DOOR: 'sfx-door',
   ICE_CHARGE: 'sfx-ice-charge',
   ICE_SHOT: 'sfx-ice-shot',
+  GLIDE: 'sfx-glide',
+  GRAPPLE: 'sfx-grapple',
+  ABILITY: 'sfx-ability',
 } as const;
 
 export type SfxKey = (typeof SFX)[keyof typeof SFX];
@@ -156,4 +182,7 @@ export const SFX_FILES: Record<SfxKey, string> = {
   [SFX.DOOR]: 'assets/audio/door.wav',
   [SFX.ICE_CHARGE]: 'assets/audio/ice-charge.wav',
   [SFX.ICE_SHOT]: 'assets/audio/ice-shot.wav',
+  [SFX.GLIDE]: 'assets/audio/glide.wav',
+  [SFX.GRAPPLE]: 'assets/audio/grapple.wav',
+  [SFX.ABILITY]: 'assets/audio/ability.wav',
 };

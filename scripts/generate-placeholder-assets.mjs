@@ -494,6 +494,76 @@ function paintIceKing(c, pose) {
   }
 }
 
+// ── Jake el Perro (ala delta + icono de los pickups) ──
+// Debe coincidir con JAKE_SHEET / JAKE_ANIMATIONS: frame 64x64, mirando a la derecha. El juego lo coloca
+// 30 px por encima del centro de Finn, así que el brazo que baja (x 24 = mochila de Finn) llega a su espalda
+const JAKE = {
+  fur: rgb(0xffb300),
+  furDark: rgb(0xe08e00),
+  outline: rgb(0x8d5a00),
+  snout: rgb(0xffe082),
+  eyeWhite: rgb(0xffffff),
+  pupil: rgb(0x212121),
+  nose: rgb(0x3e2723),
+};
+
+//   flap: cuánto suben (-) o bajan (+) las puntas del ala · bob: baja la cabeza del icono · blink: ojos cerrados
+const JAKE_POSES = {
+  glide: [{ flap: -2 }, { flap: 0 }, { flap: 2 }, { flap: 0 }],
+  icon: [{ bob: 0 }, { bob: 1, blink: true }],
+};
+
+// Cabeza de Jake centrada en (cx, cy): cara ancha, orejas caídas, ojos saltones y hocico
+function paintJakeHead(c, cx, cy, blink) {
+  c.rect(cx - 11, cy - 7, 22, 15, JAKE.outline);
+  c.rect(cx - 10, cy - 6, 20, 13, JAKE.fur);
+  // Orejas caídas a los lados
+  c.rect(cx - 13, cy - 5, 4, 9, JAKE.furDark);
+  c.rect(cx + 9, cy - 5, 4, 9, JAKE.furDark);
+  // Hocico con nariz
+  c.rect(cx - 4, cy + 1, 9, 6, JAKE.snout);
+  c.rect(cx - 1, cy + 1, 4, 2, JAKE.nose);
+  // Ojos
+  if (blink) {
+    c.rect(cx - 7, cy - 2, 5, 1, JAKE.pupil);
+    c.rect(cx + 3, cy - 2, 5, 1, JAKE.pupil);
+  } else {
+    c.circle(cx - 5, cy - 3, 3, JAKE.eyeWhite);
+    c.circle(cx + 5, cy - 3, 3, JAKE.eyeWhite);
+    c.rect(cx - 4, cy - 3, 2, 2, JAKE.pupil);
+    c.rect(cx + 6, cy - 3, 2, 2, JAKE.pupil);
+  }
+}
+
+function paintJake(c, pose) {
+  const { flap, bob = 0, blink = false } = pose;
+
+  if (flap === undefined) {
+    // Icono: solo la cabeza, asomando
+    paintJakeHead(c, 32, 32 + bob, blink);
+    return;
+  }
+
+  // Brazo elástico que baja desde el ala hasta la mochila de Finn
+  c.rect(22, 34, 5, 27, JAKE.outline);
+  c.rect(23, 34, 3, 27, JAKE.fur);
+
+  // Ala: una franja ancha y plana; las puntas suben o bajan con el aleteo
+  c.rect(4, 27, 56, 8, JAKE.outline);
+  c.rect(5, 28, 54, 6, JAKE.fur);
+  c.rect(5, 32, 54, 2, JAKE.furDark);
+  for (const [x, dir] of [[0, -1], [56, 1]]) {
+    c.rect(x, 27 + flap, 8, 6, JAKE.outline);
+    c.rect(x + 1, 28 + flap, 6, 4, JAKE.fur);
+    // Une la punta al ala aunque se haya desplazado
+    if (dir < 0) c.rect(x + 4, Math.min(28, 28 + flap), 4, Math.abs(flap) + 4, JAKE.fur);
+    else c.rect(x, Math.min(28, 28 + flap), 4, Math.abs(flap) + 4, JAKE.fur);
+  }
+
+  // La cabeza va en el centro del ala, mirando hacia delante
+  paintJakeHead(c, 36, 22, false);
+}
+
 function generateCharacterSheets() {
   generateSpritesheet({
     path: 'images/finn.png',
@@ -519,6 +589,14 @@ function generateCharacterSheets() {
     poses: ICE_KING_POSES,
     paint: paintIceKing,
   });
+  generateSpritesheet({
+    path: 'images/jake.png',
+    frame: 64,
+    columns: 4,
+    body: { w: 56, h: 16 },
+    poses: JAKE_POSES,
+    paint: paintJake,
+  });
 }
 
 // ───────────────────────────── Mapas (Tiled JSON) ─────────────────────────────
@@ -529,7 +607,7 @@ const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
 // (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
-const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24 };
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -644,6 +722,14 @@ function level1() {
       rect('gate', 'gate-east', GATE_COL * TILE, GATE_TOP_ROW * TILE, TILE, (FLOOR_ROW - GATE_TOP_ROW) * TILE),
       point('gunter', 'gunter-east', 60 * TILE, 14 * TILE, HEIGHTS.gunter),
       rect('door', 'door-to-level2', 66 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level2', targetSpawn: 'from-level1' }),
+      // Jake Ala Delta: sobre la plataforma B. Desde lo alto del pilar se puede planear hasta la palanca
+      point('ability', 'jake-glider', 26.5 * TILE, 11 * TILE - 8, HEIGHTS.pickup, { ability: 'glider' }),
+      // Anclajes del gancho (alcance 260 px): una cadena desde el suelo hasta lo alto del pilar,
+      // cada uno a menos de 250 px del anterior, y otro sobre la plataforma de la palanca
+      point('grapple-anchor', 'anchor-west', 20 * TILE, 11 * TILE, 0),
+      point('grapple-anchor', 'anchor-mid', 26 * TILE, 7 * TILE, 0),
+      point('grapple-anchor', 'anchor-pillar', 30 * TILE, 3 * TILE, 0),
+      point('grapple-anchor', 'anchor-lever', 46 * TILE, 5 * TILE, 0),
     ],
   });
 }
@@ -673,6 +759,13 @@ function level2() {
       point('gunter', 'gunter-top', 31.5 * TILE, 6 * TILE, HEIGHTS.gunter),
       // Flota sobre la plataforma central; se despierta cuando el jugador se acerca
       point('ice-king', 'ice-king', 18 * TILE, 10 * TILE, HEIGHTS.iceKing, { maxHealth: 16 }),
+      // Jake Gancho: arriba a la derecha, sobre la plataforma alta (se llega trepando la chimenea)
+      point('ability', 'jake-grapple', 31 * TILE, 6 * TILE - 8, HEIGHTS.pickup, { ability: 'grapple' }),
+      // Anclajes que cruzan la caverna por arriba, de la entrada a la plataforma alta (cada salto < 250 px)
+      point('grapple-anchor', 'anchor-cave-1', 5 * TILE, 11 * TILE, 0),
+      point('grapple-anchor', 'anchor-cave-2', 11 * TILE, 8 * TILE, 0),
+      point('grapple-anchor', 'anchor-cave-3', 18 * TILE, 6 * TILE, 0),
+      point('grapple-anchor', 'anchor-cave-4', 25 * TILE, 4 * TILE, 0),
     ],
   });
 }
@@ -840,6 +933,34 @@ function generateSounds() {
   write('audio/ice-shot.wav', () => synth(0.25, (t, p) => {
     const v = (iceA(lerp(2400, 1600, p)) * 0.25 + iceB(lerp(3100, 2100, p)) * 0.15 + iceNoise() * 0.2 * Math.max(0, 1 - p * 3)) * (1 - p);
     return [v, v];
+  }));
+
+  // Jake Ala Delta: soplo de aire que se abre (ruido filtrado que crece y se apaga) con un tono suave
+  const glideL = lowPassNoise(61, 0.08);
+  const glideR = lowPassNoise(67, 0.08);
+  const glideOsc = oscillator('sine');
+  write('audio/glide.wav', () => synth(0.45, (t, p) => {
+    const env = Math.sin(Math.PI * p) * 0.9;
+    const tone = glideOsc(lerp(220, 330, p)) * 0.12;
+    return [(glideL() * 2.5 + tone) * env, (glideR() * 2.5 + tone) * env];
+  }));
+
+  // Jake Gancho: "boing" elástico (seno que sube con un vibrato que se va calmando)
+  const grappleOsc = oscillator('triangle');
+  write('audio/grapple.wav', () => synth(0.3, (t, p) => {
+    const freq = lerp(260, 620, Math.sqrt(p)) + Math.sin(t * 70) * 60 * (1 - p);
+    const v = grappleOsc(freq) * 0.3 * (1 - p);
+    return [v, v];
+  }));
+
+  // Habilidad desbloqueada: arpegio ascendente (do-mi-sol-do), algo abierto en estéreo
+  const abilityL = oscillator('square');
+  const abilityR = oscillator('triangle');
+  const NOTES = [523, 659, 784, 1047];
+  write('audio/ability.wav', () => synth(0.8, (t, p) => {
+    const note = NOTES[Math.min(NOTES.length - 1, Math.floor(p * 5))];
+    const env = 0.16 * (1 - p * 0.7);
+    return [abilityL(note) * env * 0.8, abilityR(note) * env * 1.3];
   }));
 }
 

@@ -20,7 +20,7 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     default: 'arcade',
     arcade: {
       gravity: { x: 0, y: 900 },
-      debug: true,              // muestra los cuerpos de colisión; ponlo a false al final
+      debug: false,             // ponlo a true para ver los cuerpos de colisión (también dibuja los desactivados)
     },
   },
   // La primera escena de la lista es la que arranca: Preload → menú principal → juego (+ pausa encima)
