@@ -11,7 +11,7 @@
   "tilewidth": 32,
   "tileheight": 32,
   "nextlayerid": 3,
-  "nextobjectid": 15,
+  "nextobjectid": 16,
   "properties": [
     {
       "name": "zoneName",
@@ -2304,6 +2304,18 @@
           "id": 4,
           "rotation": 0,
           "visible": true,
+          "type": "fire-sprite",
+          "name": "fire-sprite-west",
+          "x": 448,
+          "y": 432,
+          "width": 0,
+          "height": 0,
+          "point": true
+        },
+        {
+          "id": 5,
+          "rotation": 0,
+          "visible": true,
           "type": "lava",
           "name": "lava-glide",
           "x": 512,
@@ -2312,7 +2324,7 @@
           "height": 22
         },
         {
-          "id": 5,
+          "id": 6,
           "rotation": 0,
           "visible": true,
           "type": "rest",
@@ -2324,13 +2336,13 @@
           "point": true
         },
         {
-          "id": 6,
+          "id": 7,
           "rotation": 0,
           "visible": true,
-          "type": "gunter",
-          "name": "gunter-fire",
-          "x": 1488,
-          "y": 564,
+          "type": "flame-guard",
+          "name": "flame-guard-tunnel",
+          "x": 1552,
+          "y": 556,
           "width": 0,
           "height": 0,
           "point": true,
@@ -2338,12 +2350,12 @@
             {
               "name": "patrolRange",
               "type": "float",
-              "value": 64
+              "value": 48
             }
           ]
         },
         {
-          "id": 7,
+          "id": 8,
           "rotation": 0,
           "visible": true,
           "type": "lava",
@@ -2354,7 +2366,7 @@
           "height": 22
         },
         {
-          "id": 8,
+          "id": 9,
           "rotation": 0,
           "visible": true,
           "type": "grapple-anchor",
@@ -2366,7 +2378,7 @@
           "point": true
         },
         {
-          "id": 9,
+          "id": 10,
           "rotation": 0,
           "visible": true,
           "type": "grapple-anchor",
@@ -2378,7 +2390,7 @@
           "point": true
         },
         {
-          "id": 10,
+          "id": 11,
           "rotation": 0,
           "visible": true,
           "type": "grapple-anchor",
@@ -2390,7 +2402,7 @@
           "point": true
         },
         {
-          "id": 11,
+          "id": 12,
           "rotation": 0,
           "visible": true,
           "type": "grapple-anchor",
@@ -2402,31 +2414,38 @@
           "point": true
         },
         {
-          "id": 12,
-          "rotation": 0,
-          "visible": true,
-          "type": "shooter",
-          "name": "shooter-fire",
-          "x": 3424,
-          "y": 560,
-          "width": 0,
-          "height": 0,
-          "point": true
-        },
-        {
           "id": 13,
           "rotation": 0,
           "visible": true,
-          "type": "gunter",
-          "name": "gunter-heart",
-          "x": 3312,
-          "y": 308,
+          "type": "flame-guard",
+          "name": "flame-guard-heart",
+          "x": 3232,
+          "y": 556,
+          "width": 0,
+          "height": 0,
+          "point": true,
+          "properties": [
+            {
+              "name": "patrolRange",
+              "type": "float",
+              "value": 96
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "rotation": 0,
+          "visible": true,
+          "type": "fire-sprite",
+          "name": "fire-sprite-heart",
+          "x": 3200,
+          "y": 208,
           "width": 0,
           "height": 0,
           "point": true
         },
         {
-          "id": 14,
+          "id": 15,
           "rotation": 0,
           "visible": true,
           "type": "heart",
