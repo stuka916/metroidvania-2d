@@ -34,7 +34,7 @@ export interface SheetAnimation {
   repeat: number;
 }
 
-// Clave global de una animación: "<hoja>-<nombre>", p. ej. "player-run"
+// Clave global de una animación: "<hoja>-<nombre>", p. ej. "finn-run"
 export function animationKey(sheetKey: string, name: string): string {
   return `${sheetKey}-${name}`;
 }
@@ -45,10 +45,15 @@ function animationKeys<Name extends string>(sheetKey: string, animations: Record
   return keys;
 }
 
-// Frame de 48x48 con el personaje (24x40) centrado: el margen deja sitio al arma, al dash y a las poses
+// Todas las hojas dibujan al personaje mirando a la DERECHA: el juego lo voltea con setFlipX.
+// El tamaño del body de colisión vive en cada entidad; scripts/generate-placeholder-assets.mjs lo replica
+
+// ── Finn el Humano (jugador) ──
+// Frame de 48x48 con Finn (24x40) centrado: el margen deja sitio a la espada, al dash y a las poses.
+// Hoja aparte (finn.png) para no pisar el player.png anterior
 export const PLAYER_SHEET = {
-  key: 'player',
-  url: 'assets/images/player.png',
+  key: 'finn',
+  url: 'assets/images/finn.png',
   frameWidth: 48,
   frameHeight: 48,
   columns: 8,
@@ -69,9 +74,56 @@ export const PLAYER_ANIMATIONS: Record<PlayerAnimation, SheetAnimation> = {
 
 export const PLAYER_ANIMS = animationKeys(PLAYER_SHEET.key, PLAYER_ANIMATIONS);
 
+// ── Gunter (enemigo base que patrulla) ──
+// Frame de 32x32 con el pingüino (20x24) centrado
+export const GUNTER_SHEET = {
+  key: 'gunter',
+  url: 'assets/images/gunter.png',
+  frameWidth: 32,
+  frameHeight: 32,
+  columns: 4,
+} as const satisfies SpritesheetConfig;
+
+export type GunterAnimation = 'idle' | 'walk' | 'hurt' | 'fall';
+
+// fall dura 4 / 10 = 400 ms: lo que tarda en desvanecerse al morir (Gunter deathFadeMs)
+export const GUNTER_ANIMATIONS: Record<GunterAnimation, SheetAnimation> = {
+  idle: { row: 0, frames: 2, frameRate: 3, repeat: -1 },
+  walk: { row: 1, frames: 4, frameRate: 8, repeat: -1 },
+  hurt: { row: 2, frames: 2, frameRate: 14, repeat: 0 },
+  fall: { row: 3, frames: 4, frameRate: 10, repeat: 0 },
+};
+
+export const GUNTER_ANIMS = animationKeys(GUNTER_SHEET.key, GUNTER_ANIMATIONS);
+
+// ── Rey Hielo (jefe de zona) ──
+// Frame de 64x64 con el Rey Hielo (32x44) centrado: el margen deja sitio a la nariz, los brazos y la magia
+export const ICE_KING_SHEET = {
+  key: 'ice-king',
+  url: 'assets/images/ice-king.png',
+  frameWidth: 64,
+  frameHeight: 64,
+  columns: 4,
+} as const satisfies SpritesheetConfig;
+
+export type IceKingAnimation = 'float' | 'cast' | 'attack' | 'hurt' | 'defeat';
+
+export const ICE_KING_ANIMATIONS: Record<IceKingAnimation, SheetAnimation> = {
+  float: { row: 0, frames: 4, frameRate: 6, repeat: -1 },
+  // Aviso antes de atacar: brazos arriba cargando hielo (en bucle mientras dura la carga)
+  cast: { row: 1, frames: 3, frameRate: 10, repeat: -1 },
+  attack: { row: 2, frames: 2, frameRate: 8, repeat: 0 },
+  hurt: { row: 3, frames: 2, frameRate: 14, repeat: 0 },
+  defeat: { row: 4, frames: 4, frameRate: 6, repeat: 0 },
+};
+
+export const ICE_KING_ANIMS = animationKeys(ICE_KING_SHEET.key, ICE_KING_ANIMATIONS);
+
 // Hojas que carga PreloadScene, cada una con sus animaciones
 export const SPRITESHEETS: readonly { sheet: SpritesheetConfig; animations: Record<string, SheetAnimation> }[] = [
   { sheet: PLAYER_SHEET, animations: PLAYER_ANIMATIONS },
+  { sheet: GUNTER_SHEET, animations: GUNTER_ANIMATIONS },
+  { sheet: ICE_KING_SHEET, animations: ICE_KING_ANIMATIONS },
 ];
 
 export const SFX = {
@@ -85,6 +137,8 @@ export const SFX = {
   SWITCH: 'sfx-switch',
   GATE: 'sfx-gate',
   DOOR: 'sfx-door',
+  ICE_CHARGE: 'sfx-ice-charge',
+  ICE_SHOT: 'sfx-ice-shot',
 } as const;
 
 export type SfxKey = (typeof SFX)[keyof typeof SFX];
@@ -100,4 +154,6 @@ export const SFX_FILES: Record<SfxKey, string> = {
   [SFX.SWITCH]: 'assets/audio/switch.wav',
   [SFX.GATE]: 'assets/audio/gate.wav',
   [SFX.DOOR]: 'assets/audio/door.wav',
+  [SFX.ICE_CHARGE]: 'assets/audio/ice-charge.wav',
+  [SFX.ICE_SHOT]: 'assets/audio/ice-shot.wav',
 };

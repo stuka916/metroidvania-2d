@@ -69,6 +69,7 @@ interface PlayerKeys {
   attack: Phaser.Input.Keyboard.Key;
 }
 
+// Finn el Humano. Su aspecto sale de PLAYER_SHEET / PLAYER_ANIMATIONS (config/assets.ts)
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
 

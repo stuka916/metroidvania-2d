@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Enemy } from './Enemy';
+import { Patrol } from './behaviors/Patrol';
 
 const TEXTURE_KEY = 'dummy';
 const WIDTH = 28;
@@ -15,14 +16,14 @@ export interface DummyOptions {
   patrolRange?: number;
 }
 
+// Muñeco de práctica sin spritesheet (textura generada en tiempo de ejecución)
 export class Dummy extends Enemy {
-  private readonly patrolRange: number;
-  private direction: -1 | 1 = 1;
+  private readonly patrol: Patrol;
 
   constructor(scene: Phaser.Scene, x: number, y: number, options: DummyOptions = {}) {
     Dummy.createPlaceholderTexture(scene);
     super(scene, x, y, TEXTURE_KEY, { maxHealth: options.maxHealth ?? DEFAULT_MAX_HEALTH, particleColor: BODY_COLOR });
-    this.patrolRange = options.patrolRange ?? 0;
+    this.patrol = new Patrol(x, options.patrolRange ?? 0, PATROL_SPEED);
   }
 
   private static createPlaceholderTexture(scene: Phaser.Scene): void {
@@ -39,20 +40,11 @@ export class Dummy extends Enemy {
   }
 
   protected updateBehavior(): void {
-    if (this.patrolRange <= 0) {
-      this.setVelocityX(0);
-      return;
-    }
-
-    // Da la vuelta al llegar al límite de la patrulla o al chocar con una pared
-    if (this.x <= this.spawnX - this.patrolRange || this.body.blocked.left) this.direction = 1;
-    else if (this.x >= this.spawnX + this.patrolRange || this.body.blocked.right) this.direction = -1;
-
-    this.setVelocityX(this.direction * PATROL_SPEED);
-    this.setFlipX(this.direction === -1);
+    this.setVelocityX(this.patrol.update(this.x, this.body));
+    if (this.patrol.isMoving) this.setFlipX(this.patrol.facingLeft);
   }
 
   protected onRespawn(): void {
-    this.direction = 1;
+    this.patrol.reset();
   }
 }

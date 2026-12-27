@@ -1,12 +1,14 @@
 // Genera recursos provisionales para el prototipo (sin dependencias, solo Node):
 //   - public/assets/images/tileset.png        → 4 baldosas de 32x32
-//   - public/assets/images/player.png         → spritesheet del jugador (frames de 48x48, una fila por animación)
+//   - public/assets/images/finn.png           → Finn el Humano, jugador (frames de 48x48, una fila por animación)
+//   - public/assets/images/gunter.png         → Gunter, enemigo base (frames de 32x32)
+//   - public/assets/images/ice-king.png       → Rey Hielo, jefe de zona (frames de 64x64)
 //   - public/assets/tilemaps/level1.json      → mapas en formato Tiled JSON (ábrelos y edítalos con Tiled)
 //   - public/assets/tilemaps/level2.json
 //   - public/assets/audio/*.wav               → efectos de sonido estéreo sintetizados
 //
-// Uso: npm run assets:generate            (no sobrescribe los mapas ni el spritesheet que ya existen)
-//      npm run assets:generate -- --force (regenera también los mapas y el spritesheet)
+// Uso: npm run assets:generate            (solo crea los archivos que faltan: nunca pisa arte ya existente)
+//      npm run assets:generate -- --force (regenera y sobrescribe todos)
 
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -17,10 +19,19 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = join(ROOT, 'public', 'assets');
 const FORCE = process.argv.includes('--force');
 
-function write(relativePath, data) {
+// Si el archivo ya existe (quizá dibujado o editado a mano) no se toca, salvo con --force
+function exists(relativePath) {
+  if (!existsSync(join(ASSETS, relativePath)) || FORCE) return false;
+  console.log(`  – ${relativePath} ya existe (usa --force para regenerarlo)`);
+  return true;
+}
+
+// build: función que crea el contenido; solo se ejecuta si de verdad hay que escribir el archivo
+function write(relativePath, build) {
+  if (exists(relativePath)) return;
   const fullPath = join(ASSETS, relativePath);
   mkdirSync(dirname(fullPath), { recursive: true });
-  writeFileSync(fullPath, data);
+  writeFileSync(fullPath, build());
   console.log('  ✓', relativePath);
 }
 
@@ -120,33 +131,119 @@ function generateTileset() {
     }
   }
 
-  write('images/tileset.png', encodePng(width, TILE, pixels));
-  return { width, count };
+  write('images/tileset.png', () => encodePng(width, TILE, pixels));
 }
 
-// ───────────────────────────── Spritesheet del jugador (PNG) ─────────────────────────────
+// ───────────────────────────── Spritesheets de personajes (PNG) ─────────────────────────────
+//
+// Cada hoja es una rejilla de frames cuadrados con una fila por animación, en el MISMO orden que
+// las filas (row) de src/config/assets.ts. Todo se dibuja mirando a la derecha: el juego voltea con setFlipX.
+// Los personajes se dibujan con rectángulos en un lienzo del tamaño de un frame y luego se copian a la
+// hoja, opcionalmente girados (para caídas y tambaleos)
 
-// Debe coincidir con PLAYER_SHEET y PLAYER_ANIMATIONS de src/config/assets.ts: una fila por animación
-const PLAYER_FRAME = 48;
-const PLAYER_COLUMNS = 8;
-const PLAYER_ROWS = ['idle', 'run', 'jump', 'fall', 'dash', 'attack', 'hurt'];
-// Cuerpo de 24x40 centrado en el frame (igual que el body de colisión del Player)
-const BODY = { x: 12, y: 4, w: 24, h: 40 };
+const rgb = (hex, alpha = 255) => [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff, alpha];
 
-const COLORS = {
-  body: [79, 195, 247, 255],
-  legs: [2, 119, 189, 255],
-  eye: [255, 255, 255, 255],
-  hurt: [239, 83, 80, 255],
-  hurtLegs: [183, 28, 28, 255],
-  slash: [255, 255, 255, 255],
+// Lienzo de un frame: coordenadas locales (0..size-1); lo que se sale se recorta
+function frameCanvas(size) {
+  const data = Buffer.alloc(size * size * 4);
+  const rect = (x, y, w, h, [r, g, b, a]) => {
+    x = Math.round(x);
+    y = Math.round(y);
+    for (let py = Math.max(0, y); py < Math.min(size, y + h); py++) {
+      for (let px = Math.max(0, x); px < Math.min(size, x + w); px++) {
+        const i = (py * size + px) * 4;
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = a;
+      }
+    }
+  };
+  // Círculo relleno (para orbes y brillos)
+  const circle = (cx, cy, radius, color) => {
+    for (let y = -radius; y <= radius; y++) {
+      const half = Math.floor(Math.sqrt(radius * radius - y * y));
+      rect(cx - half, cy + y, half * 2 + 1, 1, color);
+    }
+  };
+  return { size, data, rect, circle };
+}
+
+// Copia el lienzo a la celda (col, row) de la hoja, girado `angle` radianes alrededor del centro del
+// frame (vecino más cercano: se conserva el pixel art) y desplazado dy en vertical
+function blit(sheet, sheetWidth, col, row, canvas, angle, dy) {
+  const { size, data } = canvas;
+  const center = size / 2;
+  const cos = Math.cos(-angle);
+  const sin = Math.sin(-angle);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Transformación inversa: de qué pixel del lienzo viene este pixel del frame
+      const rx = x + 0.5 - center;
+      const ry = y + 0.5 - dy - center;
+      const sx = Math.floor(rx * cos - ry * sin + center);
+      const sy = Math.floor(rx * sin + ry * cos + center);
+      if (sx < 0 || sy < 0 || sx >= size || sy >= size) continue;
+
+      const from = (sy * size + sx) * 4;
+      if (data[from + 3] === 0) continue;
+      const to = ((row * size + y) * sheetWidth + col * size + x) * 4;
+      data.copy(sheet, to, from, from + 4);
+    }
+  }
+}
+
+// poses: { animación: [pose por frame] } en el orden de las filas. paint(canvas, pose) dibuja un frame.
+// pose.angle gira el frame; el personaje (body de w x h centrado) se "apoya" en el borde inferior de su body
+function generateSpritesheet({ path, frame, columns, body, poses, paint }) {
+  write(path, () => {
+    const rows = Object.values(poses);
+    const width = frame * columns;
+    const pixels = Buffer.alloc(width * frame * rows.length * 4); // todo transparente
+    const floorY = frame / 2 + body.h / 2;
+
+    rows.forEach((frames, row) => {
+      if (frames.length > columns) throw new Error(`${path}: la fila ${row} tiene más frames que columnas`);
+      frames.forEach((pose, col) => {
+        const canvas = frameCanvas(frame);
+        paint(canvas, pose);
+
+        const angle = pose.angle ?? 0;
+        // Al girar, la mitad de la altura cambia: se baja (o sube) para que siga tocando el suelo
+        const halfHeight = (body.w * Math.abs(Math.sin(angle)) + body.h * Math.abs(Math.cos(angle))) / 2;
+        const dy = angle === 0 ? 0 : Math.round(floorY - (frame / 2 + halfHeight));
+        blit(pixels, width, col, row, canvas, angle, dy);
+      });
+    });
+
+    return encodePng(width, frame * rows.length, pixels);
+  });
+}
+
+// ── Finn el Humano ──
+// Debe coincidir con PLAYER_SHEET / PLAYER_ANIMATIONS: frame 48x48, body de 24x40 centrado (x 12..36, y 4..44)
+const FINN = {
+  hat: rgb(0xfafafa),
+  hatEdge: rgb(0xb0bec5),
+  skin: rgb(0xffcc99),
+  eye: rgb(0x212121),
+  mouth: rgb(0xc62828),
+  shirt: rgb(0x4fc3f7),
+  shorts: rgb(0x1565c0),
+  sock: rgb(0xffffff),
+  shoe: rgb(0x263238),
+  backpack: rgb(0x66bb6a),
+  backpackDark: rgb(0x2e7d32),
+  blade: rgb(0xffd54f),
+  bladeShine: rgb(0xfff8e1),
+  hilt: rgb(0x8d6e63),
   streak: [255, 241, 118, 140],
 };
 
-// Pose de un frame. Todo mira a la derecha: el juego voltea el sprite con setFlipX
-//   bob: baja el torso · stretch: estira (+) o aplasta (-) el torso por arriba · lean: desplaza el torso
-//   legs: desplazamiento [x, y] de cada pierna · slash: largo del arma · streak: estela del dash
-const PLAYER_POSES = {
+//   bob: baja el torso · stretch: estira (+) o aplasta (-) el torso · lean: desplaza el torso
+//   legs: desplazamiento [x, y] de cada pierna · sword: 'up' | 'forward' | 'down' · streak: estela del dash
+const FINN_POSES = {
   idle: [{ bob: 0 }, { bob: 1 }, { bob: 2 }, { bob: 1 }],
   run: [
     { lean: 2, legs: [[-4, 0], [4, -2]] },
@@ -164,9 +261,9 @@ const PLAYER_POSES = {
     { lean: 3, stretch: -3, streak: 5, legs: [[-3, -2], [0, -2]] },
   ],
   attack: [
-    { lean: -1, slash: 4 },
-    { lean: 3, slash: 12, legs: [[-3, 0], [3, 0]] },
-    { lean: 2, slash: 8, legs: [[-2, 0], [2, 0]] },
+    { lean: -1, sword: 'up' },
+    { lean: 2, sword: 'forward', legs: [[-3, 0], [3, 0]] },
+    { lean: 1, sword: 'down', legs: [[-2, 0], [2, 0]] },
   ],
   hurt: [
     { lean: -3, stretch: -2, hurt: true },
@@ -174,62 +271,254 @@ const PLAYER_POSES = {
   ],
 };
 
-function generatePlayerSpritesheet() {
-  const path = 'images/player.png';
-  // Igual que los mapas: si ya hay un spritesheet (quizá dibujado a mano) no se pisa
-  if (existsSync(join(ASSETS, path)) && !FORCE) {
-    console.log(`  – ${path} ya existe (usa --force para regenerarlo)`);
-    return;
+function paintFinn(c, pose) {
+  const { bob = 0, stretch = 0, lean = 0, legs = [[0, 0], [0, 0]], sword, streak = 0, hurt = false } = pose;
+  const LEG_H = 12;
+  const feetY = 44;
+  const x0 = 12 + lean;
+  const top = 4 + bob - stretch;
+  const waist = feetY - LEG_H; // el torso siempre acaba a la altura de la cintura
+
+  if (streak > 0) {
+    c.rect(x0 - streak - 2, top + 16, streak, 2, FINN.streak);
+    c.rect(x0 - streak - 6, top + 22, streak, 2, FINN.streak);
   }
 
-  const width = PLAYER_FRAME * PLAYER_COLUMNS;
-  const height = PLAYER_FRAME * PLAYER_ROWS.length;
-  const pixels = Buffer.alloc(width * height * 4); // todo transparente
-
-  // Rectángulo en coordenadas del frame (col, row), recortado a los bordes del frame
-  const fillRect = (col, row, x, y, w, h, [r, g, b, a]) => {
-    for (let py = Math.max(0, y); py < Math.min(PLAYER_FRAME, y + h); py++) {
-      for (let px = Math.max(0, x); px < Math.min(PLAYER_FRAME, x + w); px++) {
-        const i = ((row * PLAYER_FRAME + py) * width + col * PLAYER_FRAME + px) * 4;
-        pixels[i] = r;
-        pixels[i + 1] = g;
-        pixels[i + 2] = b;
-        pixels[i + 3] = a;
-      }
-    }
-  };
-
-  const LEG_W = 8;
-  const LEG_H = 12;
-  const feetY = BODY.y + BODY.h;
-
-  PLAYER_ROWS.forEach((name, row) => {
-    PLAYER_POSES[name].forEach((pose, col) => {
-      const { bob = 0, stretch = 0, lean = 0, legs = [[0, 0], [0, 0]], slash = 0, streak = 0, hurt = false } = pose;
-      const bodyColor = hurt ? COLORS.hurt : COLORS.body;
-      const legColor = hurt ? COLORS.hurtLegs : COLORS.legs;
-
-      const torsoX = BODY.x + lean;
-      const torsoY = BODY.y + bob - stretch;
-      const torsoH = BODY.h - LEG_H - bob + stretch;
-
-      if (streak > 0) {
-        fillRect(col, row, torsoX - streak - 2, torsoY + 6, streak, 3, COLORS.streak);
-        fillRect(col, row, torsoX - streak - 6, torsoY + 14, streak, 3, COLORS.streak);
-      }
-
-      const [[lx, ly], [rx, ry]] = legs;
-      fillRect(col, row, BODY.x + 3 + lx, feetY - LEG_H + ly, LEG_W, LEG_H, legColor);
-      fillRect(col, row, BODY.x + BODY.w - 3 - LEG_W + rx, feetY - LEG_H + ry, LEG_W, LEG_H, legColor);
-
-      fillRect(col, row, torsoX, torsoY, BODY.w, torsoH, bodyColor);
-      fillRect(col, row, torsoX + BODY.w - 9, torsoY + 8, 5, 5, COLORS.eye); // "ojo": hacia dónde mira
-
-      if (slash > 0) fillRect(col, row, torsoX + BODY.w, torsoY + 14, slash, 4, COLORS.slash);
-    });
+  // Piernas (no se inclinan con el torso): piel, calcetín largo y zapato
+  [12 + 5, 12 + 14].forEach((legX, i) => {
+    const [lx, ly] = legs[i];
+    const legTop = feetY - LEG_H + ly;
+    c.rect(legX + lx, legTop, 5, 3, FINN.skin);
+    c.rect(legX + lx, legTop + 3, 5, 7, FINN.sock);
+    c.rect(legX + lx, legTop + 10, 6, 2, FINN.shoe);
   });
 
-  write(path, encodePng(width, height, pixels));
+  // Mochila verde a la espalda
+  c.rect(x0 - 1, top + 14, 6, 11, FINN.backpack);
+  c.rect(x0 - 1, top + 14, 6, 1, FINN.backpackDark);
+  c.rect(x0, top + 19, 4, 1, FINN.backpackDark);
+
+  // Camiseta azul, pantalón corto y correa de la mochila
+  c.rect(x0 + 3, top + 14, 18, waist - top - 17, FINN.shirt);
+  c.rect(x0 + 3, waist - 3, 18, 3, FINN.shorts);
+  c.rect(x0 + 6, top + 14, 2, waist - top - 17, FINN.backpackDark);
+
+  // Gorro blanco con orejitas
+  c.rect(x0 + 1, top + 1, 22, 14, FINN.hatEdge);
+  c.rect(x0 + 2, top + 2, 20, 12, FINN.hat);
+  c.rect(x0 + 3, top - 1, 4, 3, FINN.hatEdge);
+  c.rect(x0 + 4, top, 2, 2, FINN.hat);
+  c.rect(x0 + 16, top - 1, 4, 3, FINN.hatEdge);
+  c.rect(x0 + 17, top, 2, 2, FINN.hat);
+
+  // Cara asomando por el gorro, hacia delante
+  c.rect(x0 + 9, top + 5, 12, 8, FINN.skin);
+  if (hurt) {
+    c.rect(x0 + 11, top + 8, 3, 1, FINN.eye);
+    c.rect(x0 + 16, top + 8, 3, 1, FINN.eye);
+    c.rect(x0 + 13, top + 10, 4, 2, FINN.mouth);
+  } else {
+    c.rect(x0 + 12, top + 7, 2, 2, FINN.eye);
+    c.rect(x0 + 17, top + 7, 2, 2, FINN.eye);
+    c.rect(x0 + 13, top + 10, 1, 1, FINN.eye);
+    c.rect(x0 + 14, top + 11, 3, 1, FINN.eye);
+    c.rect(x0 + 17, top + 10, 1, 1, FINN.eye);
+  }
+
+  // Brazo delantero y espada dorada
+  const drawHilt = (hx, hy) => c.rect(hx - 1, hy - 1, 3, 3, FINN.hilt);
+  if (sword === 'up') {
+    c.rect(x0 + 18, top + 12, 3, 5, FINN.skin);
+    const [hx, hy] = [x0 + 20, top + 11];
+    for (let i = 1; i <= 10; i++) c.rect(hx + i, hy - i, 2, 2, FINN.blade);
+    drawHilt(hx, hy);
+  } else if (sword === 'forward') {
+    c.rect(x0 + 19, top + 17, 5, 3, FINN.skin);
+    const [hx, hy] = [x0 + 24, top + 18];
+    c.rect(hx + 2, hy - 1, 11, 3, FINN.blade);
+    c.rect(hx + 2, hy - 1, 11, 1, FINN.bladeShine);
+    drawHilt(hx, hy);
+  } else if (sword === 'down') {
+    c.rect(x0 + 19, top + 17, 3, 4, FINN.skin);
+    const [hx, hy] = [x0 + 21, top + 21];
+    for (let i = 1; i <= 9; i++) c.rect(hx + i, hy + i, 2, 2, FINN.blade);
+    drawHilt(hx, hy);
+  } else {
+    c.rect(x0 + 18, top + 16, 3, 8, FINN.skin);
+  }
+}
+
+// ── Gunter ──
+// Debe coincidir con GUNTER_SHEET / GUNTER_ANIMATIONS: frame 32x32, body de 20x24 centrado (x 6..26, y 4..28)
+const GUNTER = {
+  black: rgb(0x263238),
+  white: rgb(0xfafafa),
+  beak: rgb(0xffa726),
+  eye: rgb(0x111111),
+};
+
+const GUNTER_POSES = {
+  idle: [{ bob: 0 }, { bob: 1 }],
+  // Anda de lado a lado, como un pingüino
+  walk: [{ lean: -1, feet: [2, 0] }, { bob: 1 }, { lean: 1, feet: [0, 2] }, { bob: 1 }],
+  hurt: [{ lean: -2, hurt: true }, { lean: -1, bob: 1, hurt: true }],
+  // Se cae de espaldas
+  fall: [{ angle: -0.4 }, { angle: -0.9, hurt: true }, { angle: -1.3, hurt: true }, { angle: -Math.PI / 2, hurt: true }],
+};
+
+function paintGunter(c, pose) {
+  const { bob = 0, lean = 0, feet = [0, 0], hurt = false } = pose;
+  const x0 = 6 + lean;
+  const top = 4 + bob;
+  const bottom = 28;
+
+  c.rect(x0 + 4, bottom - 3 - feet[0], 5, 3, GUNTER.beak);
+  c.rect(x0 + 11, bottom - 3 - feet[1], 5, 3, GUNTER.beak);
+
+  c.rect(x0 + 5, top, 10, 2, GUNTER.black);
+  c.rect(x0 + 2, top + 2, 16, bottom - 3 - top - 2, GUNTER.black);
+  c.rect(x0, top + 9, 3, 8, GUNTER.black); // aleta
+
+  // Cara y barriga blancas (hacia delante)
+  c.rect(x0 + 8, top + 3, 9, 5, GUNTER.white);
+  c.rect(x0 + 7, top + 8, 10, bottom - 3 - top - 10, GUNTER.white);
+
+  if (hurt) {
+    c.rect(x0 + 9, top + 5, 3, 1, GUNTER.eye);
+    c.rect(x0 + 13, top + 5, 3, 1, GUNTER.eye);
+    c.rect(x0 + 16, top + 5, 4, 1, GUNTER.beak);
+    c.rect(x0 + 16, top + 7, 4, 1, GUNTER.beak);
+  } else {
+    c.rect(x0 + 10, top + 4, 2, 2, GUNTER.eye);
+    c.rect(x0 + 14, top + 4, 2, 2, GUNTER.eye);
+    c.rect(x0 + 16, top + 6, 4, 2, GUNTER.beak);
+  }
+}
+
+// ── Rey Hielo ──
+// Debe coincidir con ICE_KING_SHEET / ICE_KING_ANIMATIONS: frame 64x64, body de 32x44 centrado (x 16..48, y 10..54).
+// La mano levantada de "cast" está en (50, 16) del frame = HAND_OFFSET de src/entities/IceKing.ts
+const ICE_KING = {
+  skin: rgb(0x90caf9),
+  skinDark: rgb(0x5c9ce6),
+  robe: rgb(0x1565c0),
+  robeDark: rgb(0x0d47a1),
+  beard: rgb(0xfafafa),
+  beardShade: rgb(0xcfd8dc),
+  crown: rgb(0xffca28),
+  gem: rgb(0xe53935),
+  eyeWhite: rgb(0xffffff),
+  pupil: rgb(0x212121),
+  ice: rgb(0xe1f5fe, 220),
+  iceGlow: rgb(0x80d8ff, 150),
+};
+
+const ICE_KING_POSES = {
+  float: [{ bob: 0 }, { bob: 1, hem: 1 }, { bob: 2 }, { bob: 1, hem: 1 }],
+  cast: [{ arms: 'up', orb: 2 }, { arms: 'up', orb: 3, hem: 1 }, { arms: 'up', orb: 4 }],
+  attack: [{ arms: 'forward', sparkle: true }, { arms: 'forward', hem: 1 }],
+  hurt: [{ hurt: true, angle: -0.15 }, { hurt: true, angle: -0.08, bob: 1 }],
+  defeat: [
+    { hurt: true, angle: 0.3 },
+    { hurt: true, angle: 0.7 },
+    { hurt: true, angle: 1.15 },
+    { hurt: true, angle: Math.PI / 2 },
+  ],
+};
+
+function paintIceKing(c, pose) {
+  const { bob = 0, hem = 0, arms = 'down', orb = 0, sparkle = false, hurt = false } = pose;
+  const x0 = 16;
+  const top = 10 + bob;
+  const K = ICE_KING;
+
+  // Brazo de atrás (solo se ve levantado al lanzar el hechizo)
+  if (arms === 'up') {
+    c.rect(x0 + 1, top + 12, 4, 8, K.robeDark);
+    c.rect(x0 + 1, top + 9, 4, 3, K.skin);
+  }
+
+  // Túnica con el bajo ondeando
+  c.rect(x0 + 3, top + 16, 26, 26, K.robe);
+  c.rect(x0 + 2 + hem, top + 41, 28 - hem, 3, K.robeDark);
+
+  // Pelo blanco por detrás, cara azul y nariz larga
+  c.rect(x0 + 4, top + 7, 6, 12, K.beard);
+  c.rect(x0 + 8, top + 8, 18, 8, K.skin);
+  c.rect(x0 + 24, top + 11, 5, 3, K.skin);
+  c.rect(x0 + 29, top + 12, 3, 2, K.skinDark);
+
+  if (hurt) {
+    c.rect(x0 + 17, top + 10, 4, 1, K.pupil);
+  } else {
+    c.rect(x0 + 17, top + 9, 4, 3, K.eyeWhite);
+    c.rect(x0 + 19, top + 10, 2, 2, K.pupil);
+  }
+
+  // Corona dorada con gemas rojas
+  c.rect(x0 + 8, top + 4, 16, 4, K.crown);
+  c.rect(x0 + 8, top + 1, 3, 3, K.crown);
+  c.rect(x0 + 14, top, 4, 4, K.crown);
+  c.rect(x0 + 21, top + 1, 3, 3, K.crown);
+  c.rect(x0 + 9, top + 1, 1, 1, K.gem);
+  c.rect(x0 + 15, top, 2, 2, K.gem);
+  c.rect(x0 + 22, top + 1, 1, 1, K.gem);
+  c.rect(x0 + 15, top + 5, 2, 2, K.gem);
+
+  // Barba blanca en punta
+  for (let i = 0; i < 18; i++) {
+    const width = Math.max(3, 20 - i);
+    const x = x0 + 8 + Math.floor(i / 2);
+    c.rect(x, top + 15 + i, width, 1, K.beard);
+    c.rect(x + width - 1, top + 15 + i, 1, 1, K.beardShade);
+  }
+  if (hurt) c.rect(x0 + 15, top + 17, 5, 3, K.pupil); // boca abierta
+
+  // Brazo delantero
+  if (arms === 'up') {
+    for (let i = 0; i < 5; i++) c.rect(x0 + 23 + i * 2, top + 16 - i * 2, 4, 4, K.robeDark);
+    c.rect(x0 + 32, top + 4, 4, 4, K.skin);
+    if (orb > 0) {
+      c.circle(x0 + 34, top + 6, orb + 2, K.iceGlow);
+      c.circle(x0 + 34, top + 6, orb, K.ice);
+    }
+  } else if (arms === 'forward') {
+    c.rect(x0 + 24, top + 18, 10, 4, K.robeDark);
+    c.rect(x0 + 34, top + 17, 4, 5, K.skin);
+    if (sparkle) {
+      for (const [sx, sy] of [[41, 15], [44, 19], [41, 23], [47, 17], [47, 21]]) c.rect(x0 + sx, top + sy, 2, 2, K.ice);
+    }
+  } else {
+    c.rect(x0 + 22, top + 20, 5, 10, K.robeDark);
+    c.rect(x0 + 22, top + 30, 4, 3, K.skin);
+  }
+}
+
+function generateCharacterSheets() {
+  generateSpritesheet({
+    path: 'images/finn.png',
+    frame: 48,
+    columns: 8,
+    body: { w: 24, h: 40 },
+    poses: FINN_POSES,
+    paint: paintFinn,
+  });
+  generateSpritesheet({
+    path: 'images/gunter.png',
+    frame: 32,
+    columns: 4,
+    body: { w: 20, h: 24 },
+    poses: GUNTER_POSES,
+    paint: paintGunter,
+  });
+  generateSpritesheet({
+    path: 'images/ice-king.png',
+    frame: 64,
+    columns: 4,
+    body: { w: 32, h: 44 },
+    poses: ICE_KING_POSES,
+    paint: paintIceKing,
+  });
 }
 
 // ───────────────────────────── Mapas (Tiled JSON) ─────────────────────────────
@@ -239,7 +528,8 @@ const FLOOR_ROW = 18;
 const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
-const HEIGHTS = { player: 40, dummy: 36, shooter: 32, lever: 24 };
+// (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -346,25 +636,26 @@ function level1() {
     objects: [
       point('spawn', 'start', 112, FLOOR_Y, HEIGHTS.player),
       point('spawn', 'from-level2', 64 * TILE, FLOOR_Y, HEIGHTS.player),
-      point('dummy', 'dummy-floor', 320, FLOOR_Y, HEIGHTS.dummy),
-      point('dummy', 'dummy-patrol', 39.5 * TILE, 13 * TILE, HEIGHTS.dummy, { patrolRange: 80 }),
+      point('gunter', 'gunter-floor', 320, FLOOR_Y, HEIGHTS.gunter),
+      point('gunter', 'gunter-patrol', 39.5 * TILE, 13 * TILE, HEIGHTS.gunter, { patrolRange: 80 }),
       point('shooter', 'shooter-pillar', 32 * TILE, 6 * TILE, HEIGHTS.shooter),
       // La palanca abre el objeto cuyo nombre indica "target"
       point('lever', 'lever-east', 47.5 * TILE, 9 * TILE, HEIGHTS.lever, { target: 'gate-east' }),
       rect('gate', 'gate-east', GATE_COL * TILE, GATE_TOP_ROW * TILE, TILE, (FLOOR_ROW - GATE_TOP_ROW) * TILE),
-      point('dummy', 'dummy-east', 60 * TILE, 14 * TILE, HEIGHTS.dummy),
+      point('gunter', 'gunter-east', 60 * TILE, 14 * TILE, HEIGHTS.gunter),
       rect('door', 'door-to-level2', 66 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level2', targetSpawn: 'from-level1' }),
     ],
   });
 }
 
-// Zona 2: caverna, con una chimenea entre el pilar y el borde del mapa para practicar wall jumps
+// Zona 2: caverna helada, guarida del Rey Hielo (jefe de zona). Tiene una chimenea entre el pilar
+// y el borde del mapa para practicar wall jumps; las plataformas sirven para alcanzar al jefe en el aire
 function level2() {
   const width = 40;
 
   return buildMap({
     width,
-    properties: { zoneName: 'Zona 2 · Caverna', backgroundColor: '#120f1f' },
+    properties: { zoneName: 'Zona 2 · Caverna helada', backgroundColor: '#120f1f' },
     tiles: [
       [0, width - 1, FLOOR_ROW, FLOOR_ROW, T.STONE],
       [0, width - 1, 19, 19, T.DIRT],
@@ -378,21 +669,17 @@ function level2() {
     objects: [
       point('spawn', 'from-level1', 4 * TILE, FLOOR_Y, HEIGHTS.player),
       rect('door', 'door-to-level1', 1 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level1', targetSpawn: 'from-level2' }),
-      point('dummy', 'dummy-cave', 20 * TILE, FLOOR_Y, HEIGHTS.dummy, { patrolRange: 120 }),
-      point('shooter', 'shooter-cave', 24.5 * TILE, 9 * TILE, HEIGHTS.shooter),
-      point('dummy', 'dummy-top', 31.5 * TILE, 6 * TILE, HEIGHTS.dummy),
+      point('gunter', 'gunter-cave', 20 * TILE, FLOOR_Y, HEIGHTS.gunter, { patrolRange: 120 }),
+      point('gunter', 'gunter-top', 31.5 * TILE, 6 * TILE, HEIGHTS.gunter),
+      // Flota sobre la plataforma central; se despierta cuando el jugador se acerca
+      point('ice-king', 'ice-king', 18 * TILE, 10 * TILE, HEIGHTS.iceKing, { maxHealth: 16 }),
     ],
   });
 }
 
 function generateMaps() {
   for (const [name, build] of Object.entries({ level1, level2 })) {
-    const mapPath = `tilemaps/${name}.json`;
-    if (existsSync(join(ASSETS, mapPath)) && !FORCE) {
-      console.log(`  – ${mapPath} ya existe (usa --force para regenerarlo)`);
-      continue;
-    }
-    write(mapPath, JSON.stringify(build(), null, 2));
+    write(`tilemaps/${name}.json`, () => JSON.stringify(build(), null, 2));
   }
 }
 
@@ -461,14 +748,14 @@ function generateSounds() {
 
   // Salto: barrido ascendente de onda cuadrada
   const jumpOsc = oscillator('square');
-  write('audio/jump.wav', synth(0.16, (t, p) => {
+  write('audio/jump.wav', () => synth(0.16, (t, p) => {
     const v = jumpOsc(lerp(280, 720, p)) * 0.22 * (1 - p);
     return [v, v];
   }));
 
   // Dash: ráfaga de ruido que viaja de izquierda a derecha
   const dashNoise = lowPassNoise(7, 0.25);
-  write('audio/dash.wav', synth(0.22, (t, p) => {
+  write('audio/dash.wav', () => synth(0.22, (t, p) => {
     const v = dashNoise() * 0.9 * Math.sin(Math.PI * p);
     return [v * (1 - p), v * p];
   }));
@@ -476,14 +763,14 @@ function generateSounds() {
   // Ataque: "swish" de ruido + tono descendente
   const attackNoise = lowPassNoise(13, 0.6);
   const attackOsc = oscillator('sine');
-  write('audio/attack.wav', synth(0.1, (t, p) => {
+  write('audio/attack.wav', () => synth(0.1, (t, p) => {
     const v = (attackNoise() * 0.5 + attackOsc(lerp(900, 250, p)) * 0.25) * (1 - p);
     return [v, v];
   }));
 
   // Daño recibido: cuadrada descendente con vibrato
   const hurtOsc = oscillator('square');
-  write('audio/hurt.wav', synth(0.28, (t, p) => {
+  write('audio/hurt.wav', () => synth(0.28, (t, p) => {
     const v = hurtOsc(lerp(420, 140, p) + Math.sin(t * 60) * 25) * 0.25 * (1 - p);
     return [v, v];
   }));
@@ -491,7 +778,7 @@ function generateSounds() {
   // Muerte: caída lenta de tono con la derecha ligeramente desafinada (efecto "coro" estéreo)
   const deathL = oscillator('triangle');
   const deathR = oscillator('triangle');
-  write('audio/death.wav', synth(0.9, (t, p) => {
+  write('audio/death.wav', () => synth(0.9, (t, p) => {
     const freq = lerp(520, 55, p);
     const env = 0.4 * (1 - p);
     return [deathL(freq) * env, deathR(freq * 1.015) * env];
@@ -499,7 +786,7 @@ function generateSounds() {
 
   // Disparo enemigo: tono corto descendente
   const shootOsc = oscillator('square');
-  write('audio/shoot.wav', synth(0.12, (t, p) => {
+  write('audio/shoot.wav', () => synth(0.12, (t, p) => {
     const v = shootOsc(lerp(980, 460, p)) * 0.15 * (1 - p);
     return [v, v];
   }));
@@ -507,14 +794,14 @@ function generateSounds() {
   // Impacto sobre un enemigo: golpe grave + chasquido
   const hitOsc = oscillator('sine');
   const hitNoise = lowPassNoise(21, 0.8);
-  write('audio/hit.wav', synth(0.12, (t, p) => {
+  write('audio/hit.wav', () => synth(0.12, (t, p) => {
     const v = (hitOsc(lerp(180, 60, p)) * 0.6 + hitNoise() * 0.3 * (1 - p * 4)) * (1 - p);
     return [v, v];
   }));
 
   // Palanca: dos "clics" cuadrados (grave y agudo)
   const switchOsc = oscillator('square');
-  write('audio/switch.wav', synth(0.16, (t, p) => {
+  write('audio/switch.wav', () => synth(0.16, (t, p) => {
     const v = switchOsc(p < 0.4 ? 520 : 880) * 0.18 * (1 - (p % 0.5) * 2);
     return [v, v];
   }));
@@ -523,7 +810,7 @@ function generateSounds() {
   const gateL = lowPassNoise(31, 0.05);
   const gateR = lowPassNoise(37, 0.05);
   const gateOsc = oscillator('triangle');
-  write('audio/gate.wav', synth(0.7, (t, p) => {
+  write('audio/gate.wav', () => synth(0.7, (t, p) => {
     const env = Math.sin(Math.PI * Math.min(1, p * 1.4)) * 0.8;
     const tone = gateOsc(lerp(70, 45, p)) * 0.3;
     return [(gateL() * 3 + tone) * env, (gateR() * 3 + tone) * env];
@@ -532,14 +819,32 @@ function generateSounds() {
   // Puerta / cambio de zona: barrido grave ascendente con ruido suave
   const doorOsc = oscillator('sine');
   const doorNoise = lowPassNoise(43, 0.1);
-  write('audio/door.wav', synth(0.4, (t, p) => {
+  write('audio/door.wav', () => synth(0.4, (t, p) => {
     const v = (doorOsc(lerp(110, 330, p)) * 0.35 + doorNoise() * 0.6) * Math.sin(Math.PI * p);
+    return [v, v];
+  }));
+
+  // Rey Hielo cargando: brillo agudo que sube y "tiembla", con los canales algo desafinados
+  const chargeL = oscillator('triangle');
+  const chargeR = oscillator('triangle');
+  write('audio/ice-charge.wav', () => synth(0.6, (t, p) => {
+    const freq = lerp(600, 1400, p) + Math.sin(t * 90) * 40;
+    const env = 0.22 * Math.min(1, p * 4);
+    return [chargeL(freq) * env, chargeR(freq * 1.01) * env];
+  }));
+
+  // Carámbanos: chasquido cristalino (dos senos agudos + un poco de ruido)
+  const iceA = oscillator('sine');
+  const iceB = oscillator('sine');
+  const iceNoise = lowPassNoise(53, 0.9);
+  write('audio/ice-shot.wav', () => synth(0.25, (t, p) => {
+    const v = (iceA(lerp(2400, 1600, p)) * 0.25 + iceB(lerp(3100, 2100, p)) * 0.15 + iceNoise() * 0.2 * Math.max(0, 1 - p * 3)) * (1 - p);
     return [v, v];
   }));
 }
 
 console.log('Generando recursos provisionales en public/assets:');
 generateTileset();
-generatePlayerSpritesheet();
+generateCharacterSheets();
 generateMaps();
 generateSounds();
