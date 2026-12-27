@@ -11,7 +11,7 @@
   "tilewidth": 32,
   "tileheight": 32,
   "nextlayerid": 3,
-  "nextobjectid": 12,
+  "nextobjectid": 14,
   "properties": [
     {
       "name": "zoneName",
@@ -1007,6 +1007,46 @@
           "type": "rest",
           "name": "rest-cave",
           "x": 192,
+          "y": 556,
+          "width": 0,
+          "height": 0,
+          "point": true
+        },
+        {
+          "id": 12,
+          "rotation": 0,
+          "visible": true,
+          "type": "door",
+          "name": "door-to-level3",
+          "x": 1184,
+          "y": 512,
+          "width": 40,
+          "height": 64,
+          "properties": [
+            {
+              "name": "targetMap",
+              "type": "string",
+              "value": "level3"
+            },
+            {
+              "name": "targetSpawn",
+              "type": "string",
+              "value": "from-level2"
+            },
+            {
+              "name": "requiresBoss",
+              "type": "string",
+              "value": "ice-king"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "rotation": 0,
+          "visible": true,
+          "type": "spawn",
+          "name": "from-level3",
+          "x": 1248,
           "y": 556,
           "width": 0,
           "height": 0,

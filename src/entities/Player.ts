@@ -34,7 +34,10 @@ const ATTACK_COOLDOWN_MS = 300;
 const ATTACK_DAMAGE = 1;
 const ATTACK_COLOR = 0xffffff;
 
-const MAX_HEALTH = 5;
+// Vida máxima inicial; los corazones la suben
+export const BASE_MAX_HEALTH = 5;
+// Al caer en lava y volver a suelo firme, un instante sin control para no volver a caer por inercia
+const RESCUE_INPUT_LOCK_MS = 400;
 // Tras recibir daño: invulnerabilidad temporal (iframes) con parpadeo
 const INVULNERABLE_MS = 1000;
 const BLINK_INTERVAL_MS = 80;
@@ -126,11 +129,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
 
   readonly attackDamage = ATTACK_DAMAGE;
-  readonly maxHealth = MAX_HEALTH;
 
   private keys: PlayerKeys;
 
-  private currentHealth = MAX_HEALTH;
+  private currentMaxHealth: number;
+  private currentHealth: number;
   private invulnerableUntil = 0;
   private hurtUntil = 0;
   private isDead = false;
@@ -168,9 +171,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private nextGrappleTime = 0;
 
   // health: vida inicial (al cambiar de zona se conserva la que tenía; por defecto, la máxima)
-  constructor(scene: Phaser.Scene, x: number, y: number, health = MAX_HEALTH) {
+  constructor(scene: Phaser.Scene, x: number, y: number, health?: number, maxHealth = BASE_MAX_HEALTH) {
     super(scene, x, y, PLAYER_SHEET.key);
-    this.currentHealth = Phaser.Math.Clamp(health, 1, MAX_HEALTH);
+    this.currentMaxHealth = maxHealth;
+    this.currentHealth = Phaser.Math.Clamp(health ?? maxHealth, 1, maxHealth);
 
     // Registrar el sprite en la escena (render + update) y en el motor de físicas
     scene.add.existing(this);
@@ -317,6 +321,29 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const extension =
       grapple.phase === 'pull' ? 1 : Math.min(1, (this.scene.time.now - grapple.startTime) / grapple.extendMs);
     return { targetX: grapple.target.x, targetY: grapple.target.y, extension };
+  }
+
+  get maxHealth(): number {
+    return this.currentMaxHealth;
+  }
+
+  // Corazón: un punto más de vida máxima, y la vida se rellena
+  increaseMaxHealth(): void {
+    if (this.isDead) return;
+    this.currentMaxHealth++;
+    this.restoreHealth();
+  }
+
+  // Devuelve a Finn a suelo firme (p. ej. tras caer en lava), cortando cualquier movimiento en curso
+  rescueTo(x: number, y: number): void {
+    const time = this.scene.time.now;
+    if (this.isDashing) this.endDash();
+    this.isWallSliding = false;
+    this.endGlide();
+    this.cancelGrapple(time);
+    this.body.reset(x, y);
+    this.fallSpeed = 0;
+    this.horizontalInputLockedUntil = time + RESCUE_INPUT_LOCK_MS;
   }
 
   // Recupera toda la vida (puntos de descanso)

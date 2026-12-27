@@ -29,6 +29,17 @@ export function setWorldFlag(registry: Phaser.Data.DataManager, flag: string): v
   if (!flags.includes(flag)) registry.set(FLAGS_KEY, [...flags, flag]);
 }
 
+// Corazones recogidos: cada uno es un flag y sube en uno la vida máxima
+const HEART_PREFIX = 'heart:';
+
+export function heartFlag(map: string, heartName: string): string {
+  return `${HEART_PREFIX}${map}:${heartName}`;
+}
+
+export function countHearts(registry: Phaser.Data.DataManager): number {
+  return getWorldFlags(registry).filter((flag) => flag.startsWith(HEART_PREFIX)).length;
+}
+
 // Habilidades de Jake (jakeGliderUnlocked, jakeGrappleUnlocked): son flags del mundo más, así que
 // sobreviven a muertes y cambios de zona, y resetWorldFlags (nueva partida) las vuelve a bloquear
 export function isAbilityUnlocked(registry: Phaser.Data.DataManager, ability: JakeAbility): boolean {

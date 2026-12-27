@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { TILESET, SFX, isMapKey, type MapKey, type SfxKey } from '../config/assets';
 import { SCENES } from '../config/sceneKeys';
-import { Player, PlayerEvents, type JumpKind } from '../entities/Player';
+import { BASE_MAX_HEALTH, Player, PlayerEvents, type JumpKind } from '../entities/Player';
 import { EnemyEvents, type Enemy } from '../entities/Enemy';
 import { Dummy } from '../entities/Dummy';
 import { Gunter } from '../entities/Gunter';
@@ -13,11 +13,13 @@ import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
 import { Door } from '../world/Door';
 import { RestPoint } from '../world/RestPoint';
+import { Lava } from '../world/Lava';
+import { HeartPickup } from '../world/HeartPickup';
 import { HealthHud } from '../ui/HealthHud';
 import { BossHealthBar } from '../ui/BossHealthBar';
 import { SoundFx } from '../audio/SoundFx';
 import { Effects } from '../effects/Effects';
-import { hasWorldFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
+import { countHearts, hasWorldFlag, heartFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
 import { getCheckpoint, setCheckpoint, saveProgress } from '../state/saveGame';
 import { JAKE_ABILITIES, JAKE_ABILITY_LIST, parseJakeAbility, type JakeAbility } from '../config/abilities';
 import { DEBUG_ENABLED, DEBUG_UNLOCK_ABILITIES_KEY } from '../config/debug';
@@ -59,6 +61,12 @@ const ABILITY_HUD_OFFSET_Y = 28;
 const JAKE_COLOR = 0xffb300;
 // Verde de BMO: partículas al descansar
 const REST_COLOR = 0x63bda4;
+// Rojo de los corazones: partículas al recogerlos
+const HEART_COLOR = 0xe53935;
+const LAVA_DAMAGE = 1;
+const LAVA_COLOR = 0xff8f00;
+// Para dar un suelo por firme tiene que haber baldosa a esta distancia a ambos lados del centro de Finn
+const SAFE_GROUND_MARGIN = 20;
 // Tras descansar se ignora W un momento, para no amontonar carteles
 const REST_COOLDOWN_MS = 2200;
 
@@ -83,7 +91,13 @@ export class MainScene extends Phaser.Scene {
   private levers: Lever[] = [];
   private gates: Gate[] = [];
   private doors: Door[] = [];
+  // Puertas cerradas y el flag del mundo que las abre
+  private lockedDoors = new Map<Door, string>();
   private restPoints: RestPoint[] = [];
+  private lavas: Lava[] = [];
+  private hearts: HeartPickup[] = [];
+  // Último suelo firme pisado: a donde vuelve Finn si cae en lava
+  private safePosition = { x: 0, y: 0 };
   private grappleAnchors: GrappleAnchor[] = [];
   private abilityPickups: AbilityPickup[] = [];
   private projectiles!: ProjectilePool;
@@ -119,7 +133,10 @@ export class MainScene extends Phaser.Scene {
     this.levers = [];
     this.gates = [];
     this.doors = [];
+    this.lockedDoors.clear();
     this.restPoints = [];
+    this.lavas = [];
+    this.hearts = [];
     this.grappleAnchors = [];
     this.abilityPickups = [];
     this.bossBar = null;
@@ -156,6 +173,8 @@ export class MainScene extends Phaser.Scene {
     this.updateWallDust(time);
     this.updateGrappleTarget();
     this.updateAbilityPickups();
+    this.updateHearts();
+    this.updateLava();
     this.updateDebugKeys();
   }
 
@@ -175,6 +194,10 @@ export class MainScene extends Phaser.Scene {
     groundLayer.setCollisionByProperty({ collides: true });
     this.groundLayer = groundLayer;
 
+    // Tinte opcional de las baldosas (propiedad del mapa), para dar otro ambiente con el mismo tileset
+    const tileTint = getTiledProperty<string>(map, 'tileTint');
+    if (tileTint) groundLayer.setTint(Phaser.Display.Color.HexStringToColor(tileTint).color);
+
     // El tamaño del mundo lo marca el mapa
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main.setBackgroundColor(getTiledProperty<string>(map, 'backgroundColor') ?? DEFAULT_BACKGROUND);
@@ -191,7 +214,9 @@ export class MainScene extends Phaser.Scene {
       // También se puede aparecer en un punto de descanso (al morir o al continuar la partida)
       objects.find((object) => (object.type === 'spawn' || object.type === 'rest') && object.name === this.level.spawn) ?? spawns.find((object) => object.name === 'start') ?? spawns[0];
     if (!spawn) throw new Error(`El mapa "${this.level.map}" no tiene ningún objeto de tipo "spawn"`);
-    this.player = new Player(this, spawn.x ?? 0, spawn.y ?? 0, this.level.health);
+    const maxHealth = BASE_MAX_HEALTH + countHearts(this.registry);
+    this.player = new Player(this, spawn.x ?? 0, spawn.y ?? 0, this.level.health, maxHealth);
+    this.safePosition = { x: this.player.x, y: this.player.y };
     // Las habilidades ya conseguidas (estado del mundo) se le pasan al Player, que no lee el registry
     for (const ability of JAKE_ABILITY_LIST) {
       if (isAbilityUnlocked(this.registry, ability)) this.player.unlockAbility(ability);
@@ -230,6 +255,15 @@ export class MainScene extends Phaser.Scene {
           break;
         case 'door':
           this.createDoor(object);
+          break;
+        case 'lava':
+          this.lavas.push(new Lava(this, x, y, object.width ?? 32, object.height ?? 32));
+          break;
+        case 'heart':
+          // Ya recogido en esta partida: no vuelve a aparecer
+          if (!hasWorldFlag(this.registry, heartFlag(this.level.map, object.name))) {
+            this.hearts.push(new HeartPickup(this, x, y, object.name));
+          }
           break;
         case 'rest':
           this.restPoints.push(new RestPoint(this, x, y, object.name));
@@ -302,6 +336,7 @@ export class MainScene extends Phaser.Scene {
       this.cameras.main.shake(400, 0.01);
       this.bossBar?.hide();
       this.showBanner(`¡${boss.displayName} derrotado!`);
+      this.unlockDoors();
     });
   }
 
@@ -349,7 +384,25 @@ export class MainScene extends Phaser.Scene {
 
     const width = object.width ?? 40;
     const height = object.height ?? 64;
-    this.doors.push(new Door(this, (object.x ?? 0) + width / 2, (object.y ?? 0) + height / 2, targetMap, targetSpawn));
+    const door = new Door(this, (object.x ?? 0) + width / 2, (object.y ?? 0) + height / 2, targetMap, targetSpawn);
+    // requiresBoss (opcional): nombre del jefe de esta zona que hay que derrotar para abrirla
+    const boss = getTiledProperty<string>(object, 'requiresBoss');
+    if (boss && !hasWorldFlag(this.registry, this.bossFlag(boss))) {
+      door.setLocked(true);
+      this.lockedDoors.set(door, this.bossFlag(boss));
+    }
+    this.doors.push(door);
+  }
+
+  // Abre las puertas cuyo flag ya se ha cumplido (tras derrotar a un jefe)
+  private unlockDoors(): void {
+    for (const [door, flag] of this.lockedDoors) {
+      if (!hasWorldFlag(this.registry, flag)) continue;
+      door.setLocked(false);
+      this.lockedDoors.delete(door);
+      this.sfx.play(SFX.GATE, { x: door.x });
+      this.showBanner('Se ha abierto una puerta', 16, BANNER_Y + 36);
+    }
   }
 
   // Punto = pickup visible centrado en (x, y); rectángulo = zona invisible (en Tiled, esquina superior izquierda)
@@ -407,7 +460,7 @@ export class MainScene extends Phaser.Scene {
     const feetY = () => player.body.bottom;
     const facing = () => (player.flipX ? -1 : 1);
 
-    player.on(PlayerEvents.HEALTH_CHANGED, (health: number) => this.healthHud.setHealth(health));
+    player.on(PlayerEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.healthHud.setHealth(health, maxHealth));
 
     player.on(PlayerEvents.JUMPED, (kind: JumpKind) => {
       playAtPlayer(SFX.JUMP, JUMP_DETUNE[kind]);
@@ -533,7 +586,7 @@ export class MainScene extends Phaser.Scene {
     for (const door of this.doors) {
       const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, door.getBounds());
       door.setPromptVisible(inFront);
-      if (inFront && interactPressed) {
+      if (inFront && interactPressed && !door.isLocked) {
         this.enterDoor(door);
         return;
       }
@@ -596,6 +649,45 @@ export class MainScene extends Phaser.Scene {
       pickup.destroy();
       this.grantAbility(pickup.ability, pickup.x, pickup.y);
     }
+  }
+
+  private updateHearts(): void {
+    const { x, y, width, height } = this.player.body;
+    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
+
+    for (const heart of [...this.hearts]) {
+      if (!Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, heart.getBounds())) continue;
+
+      this.hearts.splice(this.hearts.indexOf(heart), 1);
+      setWorldFlag(this.registry, heartFlag(this.level.map, heart.name));
+      saveProgress(this.registry);
+      this.player.increaseMaxHealth();
+      this.sfx.play(SFX.ABILITY, { x: heart.x });
+      this.effects.burst(heart.x, heart.y, HEART_COLOR, 20);
+      this.showBanner('¡Vida máxima +1!');
+      heart.destroy();
+    }
+  }
+
+  // La lava quita vida y devuelve a Finn al último suelo firme: caer cuesta, pero no obliga a repetir la zona
+  private updateLava(): void {
+    if (this.lavas.length === 0 || this.player.health === 0) return;
+
+    const { x, y, width, height } = this.player.body;
+    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
+    if (this.lavas.some((lava) => Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, lava.getBounds()))) {
+      this.effects.burst(this.player.x, this.player.body.bottom, LAVA_COLOR, 16);
+      this.player.takeDamage(LAVA_DAMAGE, this.player.x);
+      if (this.player.health > 0) this.player.rescueTo(this.safePosition.x, this.safePosition.y);
+      return;
+    }
+
+    if (!this.player.body.blocked.down) return;
+    const feetY = this.player.body.bottom + 4;
+    const isFirm = [-SAFE_GROUND_MARGIN, SAFE_GROUND_MARGIN].every(
+      (offset) => this.groundLayer.getTileAtWorldXY(this.player.x + offset, feetY)?.collides,
+    );
+    if (isFirm) this.safePosition = { x: this.player.x, y: this.player.y };
   }
 
   // Desbloquea una habilidad: estado del mundo (persistente), Player, HUD y anuncio
@@ -663,7 +755,7 @@ export class MainScene extends Phaser.Scene {
 
   private createHud(map: Phaser.Tilemaps.Tilemap): void {
     this.healthHud = new HealthHud(this, HUD_MARGIN, HUD_MARGIN, this.player.maxHealth);
-    this.healthHud.setHealth(this.player.health);
+    this.healthHud.setHealth(this.player.health, this.player.maxHealth);
 
     this.abilityHud = new AbilityHud(this, HUD_MARGIN, HUD_MARGIN + ABILITY_HUD_OFFSET_Y);
     this.abilityHud.setAbilities((ability) => this.player.hasAbility(ability));
