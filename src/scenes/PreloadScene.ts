@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
-import { MAPS, TILESET, SFX_FILES } from '../config/assets';
+import { MAPS, TILESET, SFX_FILES, SPRITESHEETS } from '../config/assets';
 import { SCENES } from '../config/sceneKeys';
+import { registerAllAnimations } from '../animation/animations';
 
 const BAR_WIDTH = 300;
 const BAR_HEIGHT = 12;
@@ -20,12 +21,18 @@ export class PreloadScene extends Phaser.Scene {
     }
     this.load.image(TILESET.key, TILESET.url);
 
+    for (const { sheet } of SPRITESHEETS) {
+      this.load.spritesheet(sheet.key, sheet.url, { frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight });
+    }
+
     for (const [key, url] of Object.entries(SFX_FILES)) {
       this.load.audio(key, url);
     }
   }
 
   create(): void {
+    // Las animaciones son globales: se crean una vez aquí y las usan todas las escenas
+    registerAllAnimations(this);
     this.scene.start(SCENES.MAIN_MENU);
   }
 

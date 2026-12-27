@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config/constants';
+import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { TILESET, SFX, isMapKey, type MapKey, type SfxKey } from '../config/assets';
 import { SCENES } from '../config/sceneKeys';
 import { Player, PlayerEvents, type JumpKind } from '../entities/Player';
-import type { Enemy } from '../entities/Enemy';
+import { EnemyEvents, type Enemy } from '../entities/Enemy';
 import { Dummy } from '../entities/Dummy';
+import { Gunter } from '../entities/Gunter';
 import { Shooter, ShooterEvents } from '../entities/Shooter';
-import { Projectile, ProjectilePool } from '../entities/Projectile';
+import { IceKing, IceKingEvents } from '../entities/IceKing';
+import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Projectile';
 import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
 import { Door } from '../world/Door';
 import { HealthHud } from '../ui/HealthHud';
+import { BossHealthBar } from '../ui/BossHealthBar';
 import { SoundFx } from '../audio/SoundFx';
 import { Effects } from '../effects/Effects';
 import { hasWorldFlag, setWorldFlag } from '../state/worldState';
@@ -36,7 +39,10 @@ const HUD_DEPTH = 100;
 // Retraso entre golpear la palanca y que se abra la barrera (da tiempo a que se vea la palanca cambiar)
 const GATE_OPEN_DELAY_MS = 250;
 const WALL_DUST_INTERVAL_MS = 70;
+// Azul de la camiseta de Finn: color de sus trozos al morir
 const PLAYER_COLOR = 0x4fc3f7;
+// Barra del jefe: centrada, cerca del borde inferior de la pantalla
+const BOSS_BAR_BOTTOM_MARGIN = 28;
 
 // Suavizado de la cámara: 1 = pegada al jugador, valores bajos = más suave (0.1 ≈ alcanza el 10% de la distancia por frame)
 const CAMERA_LERP = 0.1;
@@ -61,6 +67,8 @@ export class MainScene extends Phaser.Scene {
   private doors: Door[] = [];
   private projectiles!: ProjectilePool;
   private healthHud!: HealthHud;
+  // Se crea al despertar a un jefe; null si no hay ninguno activo
+  private bossBar: BossHealthBar | null = null;
   private sfx!: SoundFx;
   private effects!: Effects;
 
@@ -86,6 +94,7 @@ export class MainScene extends Phaser.Scene {
     this.levers = [];
     this.gates = [];
     this.doors = [];
+    this.bossBar = null;
     this.isTransitioning = false;
     this.nextWallDustTime = 0;
 
@@ -161,8 +170,19 @@ export class MainScene extends Phaser.Scene {
         case 'dummy':
           this.enemies.push(new Dummy(this, x, y, { patrolRange: getTiledProperty<number>(object, 'patrolRange') }));
           break;
+        case 'gunter':
+          this.enemies.push(
+            new Gunter(this, x, y, {
+              patrolRange: getTiledProperty<number>(object, 'patrolRange'),
+              maxHealth: getTiledProperty<number>(object, 'maxHealth'),
+            }),
+          );
+          break;
         case 'shooter':
           this.enemies.push(this.createShooter(x, y));
+          break;
+        case 'ice-king':
+          this.createIceKing(object);
           break;
         case 'lever':
           this.createLever(object);
@@ -186,6 +206,60 @@ export class MainScene extends Phaser.Scene {
       this.sfx.play(SFX.SHOOT, { x: fireX, volume: 0.7 });
     });
     return shooter;
+  }
+
+  // Flag del estado del mundo para un jefe derrotado: no vuelve a aparecer al regresar a la zona
+  private bossFlag(bossName: string): string {
+    return `boss-defeated:${this.level.map}:${bossName}`;
+  }
+
+  private createIceKing(object: Phaser.Types.Tilemaps.TiledObject): void {
+    if (hasWorldFlag(this.registry, this.bossFlag(object.name))) return;
+
+    const boss = new IceKing(this, object.x ?? 0, object.y ?? 0, {
+      target: this.player,
+      maxHealth: getTiledProperty<number>(object, 'maxHealth'),
+    });
+    this.enemies.push(boss);
+
+    boss.once(IceKingEvents.AWAKENED, () => {
+      this.bossBar = new BossHealthBar(this, GAME_WIDTH / 2, GAME_HEIGHT - BOSS_BAR_BOTTOM_MARGIN, boss.displayName);
+      this.bossBar.setHealth(boss.healthRatio, 1);
+      this.bossBar.show();
+    });
+
+    boss.on(EnemyEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.bossBar?.setHealth(health, maxHealth));
+
+    boss.on(IceKingEvents.CHARGE_STARTED, (x: number, y: number) => {
+      this.sfx.play(SFX.ICE_CHARGE, { x });
+      this.effects.sparks(x, y, 6);
+    });
+
+    boss.on(IceKingEvents.FIRE, (shots: ProjectileShot[]) => {
+      this.projectiles.fireMany(shots, 'ice');
+      this.sfx.play(SFX.ICE_SHOT, { x: boss.x });
+    });
+
+    boss.on(IceKingEvents.ENRAGED, () => {
+      this.effects.burst(boss.x, boss.y, boss.particleColor, 16);
+      this.cameras.main.shake(250, 0.006);
+      this.showBanner('¡El Rey Hielo se enfada!', 20);
+    });
+
+    boss.once(EnemyEvents.DIED, () => {
+      setWorldFlag(this.registry, this.bossFlag(object.name));
+      this.sfx.play(SFX.DEATH, { x: boss.x });
+      this.cameras.main.shake(400, 0.01);
+      this.bossBar?.hide();
+      this.showBanner(`¡${boss.displayName} derrotado!`);
+    });
+  }
+
+  // Impacto de un proyectil (contra el escenario o el jugador): chispas, y trozos de hielo si es un carámbano
+  private projectileImpact(shot: Projectile): void {
+    this.effects.sparks(shot.x, shot.y, 4);
+    if (shot.kind === 'ice') this.effects.burst(shot.x, shot.y, shot.impactColor, 6);
+    shot.deactivate();
   }
 
   // Flag del estado del mundo para una barrera de esta zona (los nombres solo son únicos dentro de un mapa)
@@ -237,9 +311,7 @@ export class MainScene extends Phaser.Scene {
 
     // Los proyectiles desaparecen (con unas chispas) al chocar con el escenario
     this.physics.add.collider(this.projectiles, [this.groundLayer, ...this.gates], (projectile) => {
-      const shot = projectile as Projectile;
-      this.effects.sparks(shot.x, shot.y, 4);
-      shot.deactivate();
+      this.projectileImpact(projectile as Projectile);
     });
 
     // overlap (no collider): detecta el contacto sin que los cuerpos se empujen entre sí
@@ -251,7 +323,7 @@ export class MainScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.player, this.projectiles, (_player, projectile) => {
       const shot = projectile as Projectile;
-      shot.deactivate();
+      this.projectileImpact(shot);
       this.player.takeDamage(shot.damage, shot.x);
     });
   }
@@ -260,7 +332,8 @@ export class MainScene extends Phaser.Scene {
   private setupPlayerEvents(): void {
     const player = this.player;
     const playAtPlayer = (key: SfxKey, detune = 0) => this.sfx.play(key, { x: player.x, detune });
-    const feetY = () => player.y + player.displayHeight / 2;
+    // Pies = borde inferior del body (el frame del sprite tiene margen por debajo)
+    const feetY = () => player.body.bottom;
     const facing = () => (player.flipX ? -1 : 1);
 
     player.on(PlayerEvents.HEALTH_CHANGED, (health: number) => this.healthHud.setHealth(health));
@@ -360,7 +433,9 @@ export class MainScene extends Phaser.Scene {
     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
     // quedaría "pendiente" y se dispararía al llegar a ella
     const interactPressed = Phaser.Input.Keyboard.JustDown(this.interactKey);
-    const playerBounds = this.player.getBounds();
+    // Body y no getBounds(): el frame del sprite es más grande que el personaje
+    const { x, y, width, height } = this.player.body;
+    const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
 
     for (const door of this.doors) {
       const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, door.getBounds());
@@ -430,13 +505,13 @@ export class MainScene extends Phaser.Scene {
       .setDepth(HUD_DEPTH);
 
     const zoneName = getTiledProperty<string>(map, 'zoneName');
-    if (zoneName) this.showZoneName(zoneName);
+    if (zoneName) this.showBanner(zoneName);
   }
 
-  // Cartel con el nombre de la zona que aparece y se desvanece al entrar
-  private showZoneName(name: string): void {
+  // Cartel que aparece y se desvanece: nombre de la zona al entrar, avisos del jefe...
+  private showBanner(text: string, fontSize = 26): void {
     const banner = this.add
-      .text(GAME_WIDTH / 2, 110, name, { fontFamily: 'monospace', fontSize: '26px', color: '#ffffff' })
+      .text(GAME_WIDTH / 2, 110, text, { fontFamily: 'monospace', fontSize: `${fontSize}px`, color: '#ffffff' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH)
