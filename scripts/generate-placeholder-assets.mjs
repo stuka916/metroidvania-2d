@@ -6,6 +6,7 @@
 //   - public/assets/tilemaps/level1.json      → mapas en formato Tiled JSON (ábrelos y edítalos con Tiled)
 //   - public/assets/tilemaps/level2.json
 //   - public/assets/tilemaps/level3.json
+//   - public/assets/tilemaps/level4.json
 //   - public/assets/audio/*.wav               → efectos de sonido estéreo sintetizados
 //
 // Uso: npm run assets:generate            (solo crea los archivos que faltan: nunca pisa arte ya existente)
@@ -711,6 +712,8 @@ function level1() {
       [44, 48, 9, 9, T.WOOD], // plataforma D (palanca)
       [GATE_COL, GATE_COL, 0, GATE_TOP_ROW - 1, T.STONE], // muro sobre la barrera: no se puede saltar por encima
       [58, 61, 14, 14, T.WOOD], // sección tras la barrera
+      [49, 49, 15, 17, T.STONE], // cofre de piedra: se abre por arriba con el Golpe resonante
+      [52, 52, 15, 17, T.STONE],
     ],
     objects: [
       point('spawn', 'start', 112, FLOOR_Y, HEIGHTS.player),
@@ -732,6 +735,8 @@ function level1() {
       point('grapple-anchor', 'anchor-pillar', 30 * TILE, 3 * TILE, 0),
       point('grapple-anchor', 'anchor-lever', 46 * TILE, 5 * TILE, 0),
       // Puntos de descanso (BMO): junto al inicio y antes de la puerta a la caverna
+      rect('cracked', 'cracked-meadow', 50 * TILE, 15 * TILE, 2 * TILE, TILE),
+      point('heart', 'heart-meadow', 51 * TILE, FLOOR_Y - 8, HEIGHTS.heart),
       point('rest', 'rest-start', 1.5 * TILE, FLOOR_Y, HEIGHTS.rest),
       point('rest', 'rest-east', 62.5 * TILE, FLOOR_Y, HEIGHTS.rest),
     ],
@@ -755,6 +760,8 @@ function level2() {
       [22, 26, 9, 9, T.WOOD],
       [35, 35, 6, 17, T.STONE], // chimenea: pilar + borde derecho del mapa
       [29, 33, 6, 6, T.WOOD],
+      [28, 28, 15, 17, T.STONE], // cofre de piedra, como el de la zona 1
+      [31, 31, 15, 17, T.STONE],
     ],
     objects: [
       point('spawn', 'from-level1', 4 * TILE, FLOOR_Y, HEIGHTS.player),
@@ -771,6 +778,8 @@ function level2() {
       point('grapple-anchor', 'anchor-cave-3', 18 * TILE, 6 * TILE, 0),
       point('grapple-anchor', 'anchor-cave-4', 25 * TILE, 4 * TILE, 0),
       // Punto de descanso a la entrada, fuera del alcance al que se despierta el Rey Hielo
+      rect('cracked', 'cracked-cave', 29 * TILE, 15 * TILE, 2 * TILE, TILE),
+      point('heart', 'heart-cave', 30 * TILE, FLOOR_Y - 8, HEIGHTS.heart),
       point('rest', 'rest-cave', 6 * TILE, FLOOR_Y, HEIGHTS.rest),
       // Al fondo de la chimenea: puerta a la zona 3, cerrada hasta derrotar al Rey Hielo
       rect('door', 'door-to-level3', 37 * TILE, FLOOR_Y - 64, 40, 64, {
@@ -786,7 +795,7 @@ function level2() {
 // Zona 3: Reino de Fuego. Dos lagos de lava que piden las habilidades de Jake, un corazón y la sala de Brasalda.
 // Alcances de Finn sobre suelo llano: ~17 baldosas con doble salto y dash, ~28 si además planea
 function level3() {
-  const width = 144;
+  const width = 150;
   // Sala de la jefa: barrera de entrada, 22 baldosas de pelea y, tras otra barrera, el premio
   const ARENA_GATE = 115;
   const REWARD_GATE = 138;
@@ -837,12 +846,51 @@ function level3() {
       point('brasalda', 'brasalda', 131 * TILE, FLOOR_Y, HEIGHTS.brasalda, { maxHealth: 22 }),
       rect('gate', 'gate-reward', REWARD_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'brasalda', role: 'reward' }),
       point('heart', 'heart-brasalda', 141 * TILE, FLOOR_Y - 8, HEIGHTS.heart, { ending: true }),
+      // Zona secreta, para después del final
+      rect('door', 'door-to-level4', 146 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level4', targetSpawn: 'from-level3' }),
+      point('spawn', 'from-level4', 144.5 * TILE, FLOOR_Y, HEIGHTS.player),
+    ],
+  });
+}
+
+// Zona 4: Torre del Silencio, secreta. Un muro que se trepa por las plataformas, la sala de Tañira y el diapasón,
+// que enseña el Golpe resonante para volver a por los corazones de las zonas 1 y 2
+function level4() {
+  const width = 64;
+  const ARENA_GATE = 36;
+  const REWARD_GATE = 58;
+
+  return buildMap({
+    width,
+    properties: { zoneName: 'Zona 4 · Torre del Silencio', backgroundColor: '#120e20', tileTint: '#c3b2f0' },
+    tiles: [
+      [0, width - 1, FLOOR_ROW, FLOOR_ROW, T.STONE],
+      [0, width - 1, 19, 19, T.DIRT],
+      [0, width - 1, 0, 0, T.STONE],
+      [11, 14, 15, 15, T.WOOD],
+      [17, 20, 12, 12, T.WOOD],
+      [23, 25, 9, 9, T.WOOD],
+      [27, 28, 8, 17, T.STONE], // muro: se pasa por arriba
+      [ARENA_GATE - 2, ARENA_GATE, 1, 13, T.STONE],
+      [REWARD_GATE, width - 1, 1, 13, T.STONE],
+      [width - 1, width - 1, 14, 17, T.STONE],
+    ],
+    objects: [
+      point('spawn', 'from-level3', 4 * TILE, FLOOR_Y, HEIGHTS.player),
+      rect('door', 'door-to-level3', 1 * TILE, FLOOR_Y - 64, 40, 64, { targetMap: 'level3', targetSpawn: 'from-level4' }),
+      point('rest', 'rest-tower-west', 6.5 * TILE, FLOOR_Y, HEIGHTS.rest),
+      point('shooter', 'shooter-tower', 18.5 * TILE, 12 * TILE, HEIGHTS.shooter),
+      point('rest', 'rest-tower-east', 31 * TILE, FLOOR_Y, HEIGHTS.rest),
+      rect('gate', 'gate-arena', ARENA_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'tanira', role: 'arena' }),
+      point('tanira', 'tanira', 47.5 * TILE, 7 * TILE, 0, { maxHealth: 30 }),
+      rect('gate', 'gate-reward', REWARD_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'tanira', role: 'reward' }),
+      point('ability', 'tuning-fork', 61 * TILE, FLOOR_Y - 8, HEIGHTS.pickup, { ability: 'slam' }),
     ],
   });
 }
 
 function generateMaps() {
-  for (const [name, build] of Object.entries({ level1, level2, level3 })) {
+  for (const [name, build] of Object.entries({ level1, level2, level3, level4 })) {
     write(`tilemaps/${name}.json`, () => JSON.stringify(build(), null, 2));
   }
 }

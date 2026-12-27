@@ -13,7 +13,7 @@ export class AbilityHud extends Phaser.GameObjects.Container {
     super(scene, x, y);
     scene.add.existing(this);
 
-    const title = scene.add.text(0, 0, 'JAKE', { fontFamily: 'monospace', fontSize: '13px', color: TITLE_COLOR });
+    const title = scene.add.text(0, 0, 'HABILIDADES', { fontFamily: 'monospace', fontSize: '13px', color: TITLE_COLOR });
     this.lines = scene.add.text(0, title.height + LINE_GAP, '', {
       fontFamily: 'monospace',
       fontSize: '13px',

@@ -74,6 +74,34 @@ const PROJECTILE_KINDS = {
       return { width: 24, height: 22 };
     },
   },
+  // Nota de Tañira
+  note: {
+    texture: 'projectile-note',
+    bodySize: 10,
+    damage: 1,
+    alignToVelocity: false,
+    gravity: false,
+    impactColor: 0xc9a6ff,
+    draw: (g) => {
+      g.fillStyle(0x4a2f7a).fillRect(0, 9, 10, 8).fillRect(7, 0, 4, 14).fillRect(9, 0, 7, 6);
+      g.fillStyle(0xc9a6ff).fillRect(2, 11, 6, 4).fillRect(8, 2, 2, 11).fillRect(10, 2, 4, 2);
+      return { width: 16, height: 18 };
+    },
+  },
+  // Onda sonora a ras de suelo, al caer Tañira
+  echo: {
+    texture: 'projectile-echo',
+    bodySize: 16,
+    damage: 1,
+    alignToVelocity: false,
+    gravity: false,
+    impactColor: 0xc9a6ff,
+    draw: (g) => {
+      g.fillStyle(0x7a52c0).fillRect(0, 6, 4, 16).fillRect(7, 2, 4, 20).fillRect(14, 8, 4, 14);
+      g.fillStyle(0xf3e9ff).fillRect(1, 9, 2, 13).fillRect(8, 5, 2, 17).fillRect(15, 11, 2, 11);
+      return { width: 18, height: 22 };
+    },
+  },
   // Ascua que escupe su chimenea
   ember: {
     texture: 'projectile-ember',

@@ -19,6 +19,7 @@ const CONTROLS: [string, string][] = [
   ['J', 'Atacar (también activa palancas)'],
   ['ESPACIO mantenido', 'Planear tras el doble salto (con Jake)'],
   ['K', 'Gancho hacia un anclaje (con Jake)'],
+  ['S + J en el aire', 'Golpe resonante (al conseguirlo)'],
   ['W', 'Entrar por una puerta / descansar'],
   ['ESC / P', 'Pausa'],
   ['M', 'Quitar o poner la música'],
@@ -96,7 +97,7 @@ export class MainMenuScene extends Phaser.Scene {
     panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x10102a, 0.95).setStrokeStyle(3, 0xffb300));
 
     CONTROLS.forEach(([keys, action], i) => {
-      const y = 256 + i * 22;
+      const y = 254 + i * 20;
       panel.add(this.add.text(CONTROLS_COLUMN_X - 20, y, keys, { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0));
       panel.add(this.add.text(CONTROLS_COLUMN_X, y, action, { ...lineStyle, color: '#ffffff' }));
     });
