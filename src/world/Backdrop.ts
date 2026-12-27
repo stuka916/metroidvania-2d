@@ -181,7 +181,59 @@ const fire: BackdropConfig = {
   ],
 };
 
-const BACKDROPS = { night, ice, fire };
+const tower: BackdropConfig = {
+  particles: { color: 0xc9a6ff, speedY: { min: 4, max: 12 }, everyMs: 420 }, // polvo en suspensión
+  layers: [
+    { factor: 0, paint: (ctx) => bands(ctx, ['#120e20', '#171228', '#1c1630', '#211a38', '#261e40', '#2a2146']) },
+    {
+      factor: 0.12,
+      paint: (ctx) => {
+        // Ventanales en arco con luz de luna
+        for (let x = 32; x < SIZE; x += 128) {
+          ctx.fillStyle = '#3b3160';
+          ctx.fillRect(x, 82, 46, 130);
+          for (let i = 0; i < 23; i++) ctx.fillRect(x + i, 82 - Math.round(Math.sqrt(23 * 23 - (23 - i) ** 2)), (23 - i) * 2, 24);
+          ctx.fillStyle = '#1c1630';
+          ctx.fillRect(x + 21, 60, 4, 152);
+          for (const y of [96, 134, 172]) ctx.fillRect(x, y, 46, 3);
+        }
+      },
+    },
+    {
+      factor: 0.28,
+      paint: (ctx, random) => {
+        // Cuerdas con campanas mudas
+        for (let x = 24; x < SIZE - 20; x += random.between(44, 74)) {
+          const length = random.between(40, 130);
+          ctx.fillStyle = '#171129';
+          ctx.fillRect(x, 0, 2, length);
+          for (let y = 0; y < 22; y++) {
+            const half = 5 + Math.round((y / 22) ** 2 * 7);
+            ctx.fillRect(x + 1 - half, length + y, half * 2, 1);
+          }
+          ctx.fillStyle = '#33294f';
+          ctx.fillRect(x - 3, length + 3, 2, 12);
+        }
+      },
+    },
+    {
+      factor: 0.5,
+      paint: (ctx) => {
+        // Columnas cercanas
+        for (let x = 50; x < SIZE; x += 128) {
+          ctx.fillStyle = '#0f0b1a';
+          ctx.fillRect(x, 0, 24, VIEW_HEIGHT);
+          ctx.fillRect(x - 6, 0, 36, 16);
+          ctx.fillRect(x - 6, 262, 36, 38);
+          ctx.fillStyle = '#1d1630';
+          ctx.fillRect(x + 3, 16, 3, 246);
+        }
+      },
+    },
+  ],
+};
+
+const BACKDROPS = { night, ice, fire, tower };
 export type BackdropKey = keyof typeof BACKDROPS;
 
 // ───────────────────────────── Fondo ─────────────────────────────

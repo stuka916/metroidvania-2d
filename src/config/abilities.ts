@@ -1,4 +1,4 @@
-// Habilidades de Jake que Finn desbloquea durante la partida. Un solo sitio con su nombre, el flag
+// Habilidades que Finn desbloquea durante la partida (las de Jake y las que encuentra). Un solo sitio con su nombre, el flag
 // persistente que las guarda (state/worldState.ts) y la ayuda que se enseña al conseguirlas
 
 export const JAKE_ABILITIES = {
@@ -13,6 +13,12 @@ export const JAKE_ABILITIES = {
     name: 'Jake Gancho',
     hint: 'Pulsa K cerca de un anclaje para lanzarte hacia él',
     hudLabel: 'Gancho: K',
+  },
+  slam: {
+    flag: 'slamUnlocked',
+    name: 'Golpe resonante',
+    hint: 'En el aire, S + J: caes en picado y rompes suelos agrietados',
+    hudLabel: 'Golpe resonante: S + J en el aire',
   },
 } as const;
 

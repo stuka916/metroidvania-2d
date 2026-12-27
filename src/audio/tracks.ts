@@ -93,6 +93,34 @@ export const TRACKS = {
     drums: 'k.hks.kh',
     echo: 0.1,
   },
+  // Zona 4: torre abandonada, solemne; campanadas con mucho eco
+  tower: {
+    bpm: 84,
+    chords: ['F#2 A3 C#4', 'D2 A3 D4', 'B1 F#3 D4', 'C#2 G#3 F4', 'F#2 A3 C#4', 'E2 G#3 B3', 'D2 F#3 A3', 'C#2 G#3 F4'],
+    melody: [
+      'F#5 - - - C#5 - - -', 'D5 - - F#5 - - A4 -', 'B4 - D5 - F#5 - - -', 'F5 - - - . . . .',
+      'A5 - - - F#5 - C#5 -', 'B4 - E5 - G#5 - - -', 'F#5 - D5 - A4 - B4 -', 'C#5 - - - - - . .',
+    ],
+    melodyWave: 'sine',
+    bass: 'x...x...',
+    arpeggio: '..1...2.',
+    drums: 'k.......',
+    echo: 0.45,
+  },
+  // Combate contra Tañira: a 120, un pulso exacto cada medio segundo (sus ataques van al compás)
+  bell: {
+    bpm: 120,
+    chords: ['F#2 A3 C#4', 'F#2 A3 C#4', 'D2 A3 D4', 'C#2 G#3 F4', 'F#2 A3 C#4', 'B1 F#3 D4', 'D2 A3 F#4', 'C#2 G#3 F4'],
+    melody: [
+      'F#5 . C#5 . F#5 G#5 A5 .', 'G#5 - F#5 - C#5 - . .', 'D5 . F#5 . A5 F#5 D5 .', 'F5 - C#5 - G#4 - . .',
+      'A5 . F#5 . C#5 F#5 A5 .', 'B5 - F#5 - D5 - B4 -', 'A5 F#5 D5 A4 D5 - F#5 -', 'F5 - G#5 - C#6 - - .',
+    ],
+    melodyWave: 'pulse',
+    bass: 'x.x.x.x.',
+    arpeggio: '.1.2.1.2',
+    drums: 'k.s.k.s.',
+    echo: 0.22,
+  },
 } satisfies Record<string, Track>;
 
 export type TrackKey = keyof typeof TRACKS;

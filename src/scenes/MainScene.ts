@@ -11,6 +11,9 @@ import { FireSprite } from '../entities/FireSprite';
 import { FlameGuard } from '../entities/FlameGuard';
 import { IceKing, IceKingEvents } from '../entities/IceKing';
 import { Brasalda, BrasaldaEvents } from '../entities/Brasalda';
+import { Tanira, TaniraEvents } from '../entities/Tanira';
+import { CrackedBlock } from '../world/CrackedBlock';
+import type { TrackKey } from '../audio/tracks';
 import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Projectile';
 import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
@@ -72,6 +75,11 @@ const REST_COLOR = 0x63bda4;
 const HEART_COLOR = 0xe53935;
 const LAVA_DAMAGE = 1;
 const BRASALDA_BAR_COLOR = 0xf59a32;
+const TANIRA_BAR_COLOR = 0xc9a6ff;
+// Golpe resonante: alcance del daño alrededor de los pies, y distancia a la que rompe bloques agrietados
+const SLAM_RADIUS = 78;
+const SLAM_DAMAGE = 2;
+const CRACKED_COLOR = 0x837b9a;
 const LAVA_COLOR = 0xff8f00;
 // Para dar un suelo por firme tiene que haber baldosa a esta distancia a ambos lados del centro de Finn
 const SAFE_GROUND_MARGIN = 20;
@@ -102,6 +110,9 @@ export class MainScene extends Phaser.Scene {
   private levers: Lever[] = [];
   private gates: Gate[] = [];
   private doors: Door[] = [];
+  private crackedBlocks: CrackedBlock[] = [];
+  // Entre coger el corazón final y la pantalla de final no se cruzan puertas
+  private isEnding = false;
   // Barreras ligadas a un jefe: "arena" encierra durante el combate, "reward" se abre al ganarlo
   private bossGates: { gate: Gate; boss: string; role: string }[] = [];
   // Puertas cerradas y el flag del mundo que las abre
@@ -149,6 +160,8 @@ export class MainScene extends Phaser.Scene {
     this.gates = [];
     this.doors = [];
     this.bossGates = [];
+    this.crackedBlocks = [];
+    this.isEnding = false;
     this.lockedDoors.clear();
     this.restPoints = [];
     this.lavas = [];
@@ -288,6 +301,12 @@ export class MainScene extends Phaser.Scene {
         case 'brasalda':
           this.createBrasalda(object);
           break;
+        case 'tanira':
+          this.createTanira(object);
+          break;
+        case 'cracked':
+          this.createCrackedBlock(object);
+          break;
         case 'lever':
           this.createLever(object);
           break;
@@ -393,16 +412,8 @@ export class MainScene extends Phaser.Scene {
     });
     this.enemies.push(boss);
 
-    boss.once(BrasaldaEvents.AWAKENED, () => {
-      this.bossBar = new BossHealthBar(this, GAME_WIDTH / 2, GAME_HEIGHT - BOSS_BAR_BOTTOM_MARGIN, boss.displayName, BRASALDA_BAR_COLOR);
-      this.bossBar.setHealth(boss.healthRatio, 1);
-      this.bossBar.show();
-      Music.play(this, 'boss');
-      for (const { gate, role } of this.gatesOfBoss(object.name)) if (role === 'arena') gate.close();
-      this.sfx.play(SFX.GATE, { x: boss.x });
-    });
-
-    boss.on(EnemyEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.bossBar?.setHealth(health, maxHealth));
+    boss.once(BrasaldaEvents.AWAKENED, () => this.startArenaFight(boss, object.name, BRASALDA_BAR_COLOR, 'boss'));
+    boss.once(EnemyEvents.DIED, () => this.finishArenaFight(boss, object.name, '¡Has apagado a Brasalda!'));
     boss.on(BrasaldaEvents.WINDUP, (x: number) => this.sfx.play(SFX.ICE_CHARGE, { x, detune: -900 }));
 
     boss.on(BrasaldaEvents.WAVES, (shots: ProjectileShot[]) => {
@@ -429,20 +440,99 @@ export class MainScene extends Phaser.Scene {
       this.showBanner('¡La forja está al rojo vivo!', 20);
     });
 
-    boss.once(EnemyEvents.DIED, () => {
-      setWorldFlag(this.registry, this.bossFlag(object.name));
-      saveProgress(this.registry);
-      this.sfx.play(SFX.DEATH, { x: boss.x });
-      this.effects.burst(boss.x, boss.y, boss.particleColor, 40);
-      this.cameras.main.shake(400, 0.01);
-      this.bossBar?.hide();
-      Music.play(this, ZONES[this.level.map].music);
-      this.showBanner('¡Has apagado a Brasalda!');
-      // Lo que ya había lanzado no debe herir a Finn después de ganar
-      for (const shot of this.projectiles.getMatching('active', true) as Projectile[]) this.projectileImpact(shot);
-      for (const { gate } of this.gatesOfBoss(object.name)) gate.open();
-      this.unlockDoors();
+  }
+
+  private createTanira(object: Phaser.Types.Tilemaps.TiledObject): void {
+    if (hasWorldFlag(this.registry, this.bossFlag(object.name))) return;
+
+    const boss = new Tanira(this, object.x ?? 0, object.y ?? 0, {
+      target: this.player,
+      maxHealth: getTiledProperty<number>(object, 'maxHealth'),
     });
+    this.enemies.push(boss);
+
+    boss.once(TaniraEvents.AWAKENED, () => this.startArenaFight(boss, object.name, TANIRA_BAR_COLOR, 'bell'));
+    boss.once(EnemyEvents.DIED, () => this.finishArenaFight(boss, object.name, '¡Tañira guarda silencio!'));
+
+    boss.on(TaniraEvents.TOLL, (shots: ProjectileShot[]) => {
+      this.projectiles.fireMany(shots, 'note');
+      this.sfx.play(SFX.ABILITY, { x: boss.x, detune: -1200, volume: 0.6 });
+    });
+    boss.on(TaniraEvents.LOCKED, (x: number) => this.sfx.play(SFX.SWITCH, { x, detune: -600 }));
+    boss.on(TaniraEvents.LANDED, (shots: ProjectileShot[]) => {
+      this.projectiles.fireMany(shots, 'echo');
+      this.effects.dust(boss.x, boss.body.bottom, 14);
+      this.cameras.main.shake(220, 0.009);
+      this.sfx.play(SFX.GATE, { x: boss.x, detune: -500 });
+    });
+    boss.on(TaniraEvents.ENRAGED, () => {
+      this.effects.burst(boss.x, boss.y, boss.particleColor, 20);
+      this.showBanner('¡La campana se agrieta!', 20);
+    });
+  }
+
+  // Jefes con sala propia: barra de vida, música y barreras al empezar y al ganar
+  private startArenaFight(boss: Enemy & { displayName: string }, name: string, barColor: number, track: TrackKey): void {
+    this.bossBar = new BossHealthBar(this, GAME_WIDTH / 2, GAME_HEIGHT - BOSS_BAR_BOTTOM_MARGIN, boss.displayName, barColor);
+    this.bossBar.setHealth(boss.healthRatio, 1);
+    this.bossBar.show();
+    boss.on(EnemyEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.bossBar?.setHealth(health, maxHealth));
+    Music.play(this, track);
+    for (const { gate, role } of this.gatesOfBoss(name)) if (role === 'arena') gate.close();
+    this.sfx.play(SFX.GATE, { x: boss.x });
+  }
+
+  private finishArenaFight(boss: Enemy, name: string, message: string): void {
+    setWorldFlag(this.registry, this.bossFlag(name));
+    saveProgress(this.registry);
+    this.sfx.play(SFX.DEATH, { x: boss.x });
+    this.effects.burst(boss.x, boss.y, boss.particleColor, 40);
+    this.cameras.main.shake(400, 0.01);
+    this.bossBar?.hide();
+    Music.play(this, ZONES[this.level.map].music);
+    this.showBanner(message);
+    // Lo que ya había lanzado no debe herir a Finn después de ganar
+    for (const shot of this.projectiles.getMatching('active', true) as Projectile[]) this.projectileImpact(shot);
+    for (const { gate } of this.gatesOfBoss(name)) gate.open();
+    this.unlockDoors();
+  }
+
+  // Suelo agrietado: roto una vez, roto para siempre
+  private crackedFlag(name: string): string {
+    return `cracked:${this.level.map}:${name}`;
+  }
+
+  private createCrackedBlock(object: Phaser.Types.Tilemaps.TiledObject): void {
+    if (hasWorldFlag(this.registry, this.crackedFlag(object.name))) return;
+    const width = object.width ?? 32;
+    const height = object.height ?? 32;
+    this.crackedBlocks.push(new CrackedBlock(this, (object.x ?? 0) + width / 2, (object.y ?? 0) + height / 2, width, height, object.name));
+  }
+
+  private resolveSlam(): void {
+    const { x } = this.player;
+    const feetY = this.player.body.bottom;
+    this.effects.dust(x, feetY, 14);
+    this.cameras.main.shake(140, 0.006);
+    this.sfx.play(SFX.ABILITY, { x, detune: -900, volume: 0.7 });
+
+    for (const enemy of this.enemies) {
+      if (!enemy.isAlive || Phaser.Math.Distance.Between(x, feetY, enemy.x, enemy.body.bottom) > SLAM_RADIUS) continue;
+      enemy.takeDamage(SLAM_DAMAGE, x);
+      if (!enemy.isAlive) this.effects.burst(enemy.x, enemy.y, enemy.particleColor);
+    }
+
+    // Solo se rompe el bloque que tiene justo bajo los pies
+    const under = new Phaser.Geom.Rectangle(this.player.body.x, feetY - 2, this.player.body.width, 8);
+    for (const block of [...this.crackedBlocks]) {
+      if (!Phaser.Geom.Intersects.RectangleToRectangle(under, block.getBounds())) continue;
+      this.crackedBlocks.splice(this.crackedBlocks.indexOf(block), 1);
+      setWorldFlag(this.registry, this.crackedFlag(block.name));
+      saveProgress(this.registry);
+      this.effects.burst(block.x, block.y, CRACKED_COLOR, 24);
+      this.sfx.play(SFX.HIT, { x: block.x, detune: -800 });
+      block.destroy();
+    }
   }
 
   private gatesOfBoss(boss: string) {
@@ -546,11 +636,11 @@ export class MainScene extends Phaser.Scene {
 
   private setupCollisions(): void {
     // Las barreras cerradas bloquean igual que el escenario
-    this.physics.add.collider(this.player, [this.groundLayer, ...this.gates]);
-    this.physics.add.collider(this.enemies, [this.groundLayer, ...this.gates]);
+    this.physics.add.collider(this.player, [this.groundLayer, ...this.gates, ...this.crackedBlocks]);
+    this.physics.add.collider(this.enemies, [this.groundLayer, ...this.gates, ...this.crackedBlocks]);
 
     // Los proyectiles desaparecen (con unas chispas) al chocar con el escenario
-    this.physics.add.collider(this.projectiles, [this.groundLayer, ...this.gates], (a, b) => {
+    this.physics.add.collider(this.projectiles, [this.groundLayer, ...this.gates, ...this.crackedBlocks], (a, b) => {
       // Contra una barrera, Phaser pasa los objetos en orden inverso (barrera, proyectil)
       this.projectileImpact((a instanceof Projectile ? a : b) as Projectile);
     });
@@ -596,6 +686,9 @@ export class MainScene extends Phaser.Scene {
       // El polvo sale por detrás, en el punto de partida del dash
       this.effects.dust(player.x - facing() * 10, feetY() - 4, 10);
     });
+
+    player.on(PlayerEvents.SLAM_STARTED, () => playAtPlayer(SFX.DASH, -400));
+    player.on(PlayerEvents.SLAM_LANDED, () => this.resolveSlam());
 
     player.on(PlayerEvents.ATTACKED, () => playAtPlayer(SFX.ATTACK));
 
@@ -703,7 +796,7 @@ export class MainScene extends Phaser.Scene {
     for (const door of this.doors) {
       const inFront = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, door.getBounds());
       door.setPromptVisible(inFront);
-      if (inFront && interactPressed && !door.isLocked) {
+      if (inFront && interactPressed && !door.isLocked && !this.isEnding) {
         this.enterDoor(door);
         return;
       }
@@ -782,7 +875,12 @@ export class MainScene extends Phaser.Scene {
       this.sfx.play(SFX.ABILITY, { x: heart.x });
       this.effects.burst(heart.x, heart.y, HEART_COLOR, 20);
       this.showBanner('¡Vida máxima +1!');
-      if (heart.name === this.endingHeart) this.time.delayedCall(ENDING_DELAY_MS, () => this.finishGame());
+      if (heart.name !== this.endingHeart) {
+        heart.destroy();
+        continue;
+      }
+      this.isEnding = true;
+      this.time.delayedCall(ENDING_DELAY_MS, () => this.finishGame());
       heart.destroy();
     }
   }

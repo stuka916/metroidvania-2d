@@ -71,6 +71,10 @@ const GRAPPLE_EXIT_VELOCITY_Y = -380;
 const GRAPPLE_EXIT_INPUT_LOCK_MS = 150;
 const GRAPPLE_COOLDOWN_MS = 350;
 
+// Golpe resonante: S + ataque en el aire. Cae recto; al aterrizar golpea alrededor y rompe suelos agrietados
+const SLAM_SPEED = 720;
+const SLAM_TINT = 0xd1b3ff;
+
 // Eventos que emite el Player para que la escena / HUD reaccionen sin que el Player los conozca
 export const PlayerEvents = {
   HEALTH_CHANGED: 'player-health-changed', // (health: number, maxHealth: number)
@@ -80,6 +84,8 @@ export const PlayerEvents = {
   ATTACKED: 'player-attacked',
   DAMAGED: 'player-damaged',
   DIED: 'player-died',
+  SLAM_STARTED: 'player-slam-started',
+  SLAM_LANDED: 'player-slam-landed',
   GLIDE_STARTED: 'player-glide-started',
   GLIDE_ENDED: 'player-glide-ended',
   GRAPPLE_FIRED: 'player-grapple-fired', // (targetX: number, targetY: number)
@@ -122,6 +128,7 @@ interface PlayerKeys {
   dash: Phaser.Input.Keyboard.Key;
   attack: Phaser.Input.Keyboard.Key;
   grapple: Phaser.Input.Keyboard.Key;
+  down: Phaser.Input.Keyboard.Key;
 }
 
 // Finn el Humano. Su aspecto sale de PLAYER_SHEET / PLAYER_ANIMATIONS (config/assets.ts)
@@ -165,6 +172,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   // el Player solo sabe si puede usarlas
   private abilities = new Set<JakeAbility>();
   private gliding = false;
+  private isSlamming = false;
   // Anclaje al que apuntaría el gancho ahora mismo; lo elige la escena, que conoce el mapa
   private grappleTarget: GrappleTarget | null = null;
   private grapple: ActiveGrapple | null = null;
@@ -190,7 +198,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .setVisible(false);
 
     const keyboard = scene.input.keyboard!;
-    const { A, D, SPACE, SHIFT, J, K } = Phaser.Input.Keyboard.KeyCodes;
+    const { A, D, S, SPACE, SHIFT, J, K } = Phaser.Input.Keyboard.KeyCodes;
     this.keys = {
       left: keyboard.addKey(A),
       right: keyboard.addKey(D),
@@ -198,6 +206,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       dash: keyboard.addKey(SHIFT),
       attack: keyboard.addKey(J),
       grapple: keyboard.addKey(K),
+      down: keyboard.addKey(S),
     };
   }
 
@@ -234,9 +243,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
+    if (this.isSlamming) {
+      this.updateSlam();
+      return;
+    }
+
     if (this.isDashing) {
       // Durante el dash el jugador no controla nada: el dash manda sobre el movimiento y el salto
       if (time >= this.dashEndTime) this.endDash();
+      return;
+    }
+
+    if (attackPressed && this.keys.down.isDown && this.hasAbility('slam') && !this.isOnGround() && time >= this.hurtUntil) {
+      this.startSlam();
       return;
     }
 
@@ -338,6 +357,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   rescueTo(x: number, y: number): void {
     const time = this.scene.time.now;
     if (this.isDashing) this.endDash();
+    this.endSlam();
     this.isWallSliding = false;
     this.endGlide();
     this.cancelGrapple(time);
@@ -371,6 +391,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // El golpe interrumpe dash, wall slide, planeo y gancho: el retroceso manda sobre cualquier otro movimiento
     if (this.isDashing) this.endDash();
+    this.endSlam();
     this.isWallSliding = false;
     this.endGlide();
     this.cancelGrapple(time);
@@ -537,6 +558,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.attackHitbox.setPosition(hitbox.centerX, hitbox.centerY);
   }
 
+  // ───────────────────────────── Golpe resonante ─────────────────────────────
+
+  private startSlam(): void {
+    this.endGlide();
+    this.isWallSliding = false;
+    this.isSlamming = true;
+    this.setVelocity(0, SLAM_SPEED);
+    this.setTint(SLAM_TINT);
+    this.emit(PlayerEvents.SLAM_STARTED);
+  }
+
+  private updateSlam(): void {
+    if (!this.isOnGround()) {
+      this.setVelocity(0, SLAM_SPEED);
+      return;
+    }
+    this.endSlam();
+    this.emit(PlayerEvents.SLAM_LANDED);
+  }
+
+  private endSlam(): void {
+    if (!this.isSlamming) return;
+    this.isSlamming = false;
+    this.clearTint();
+  }
+
   // ───────────────────────────── Jake Ala Delta ─────────────────────────────
 
   // Se planea en el aire, sin saltos restantes y manteniendo el salto. Empieza al caer (no mientras
@@ -680,6 +727,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private pickAnimation(time: number): string {
     if (this.isDead || time < this.hurtUntil) return PLAYER_ANIMS.hurt;
     if (this.isDashing) return PLAYER_ANIMS.dash;
+    if (this.isSlamming) return PLAYER_ANIMS.fall;
     // Con el gancho, Finn va estirado como en el salto; planeando cuelga del ala como al caer
     if (this.grapple) return PLAYER_ANIMS.jump;
     if (this.isAttacking) return PLAYER_ANIMS.attack;
@@ -707,6 +755,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.endGlide();
     this.cancelGrapple(this.scene.time.now);
     if (this.isDashing) this.endDash();
+    this.endSlam();
     this.isAttacking = false;
     this.attackHitbox.setVisible(false);
     this.setVelocityX(0);

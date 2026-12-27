@@ -12,7 +12,7 @@ const MUTE_STORAGE_KEY = 'metroidvania-2d:music-muted';
 type MusicSound = Phaser.Sound.WebAudioSound;
 
 // El sonido es de todo el juego, no de una escena: la música sigue sonando al morir o reiniciar la zona
-let current: { track: TrackKey; sound: MusicSound } | null = null;
+let current: { track: TrackKey; sound: MusicSound; fade: Phaser.Tweens.Tween } | null = null;
 let muted = false;
 
 export const Music = {
@@ -44,6 +44,8 @@ export const Music = {
     // Sin Web Audio (navegadores muy antiguos) el juego funciona igual, sin música
     if (!(scene.sound instanceof Phaser.Sound.WebAudioSoundManager)) return;
 
+    // El fundido se corta antes: si no, seguiría cambiando el volumen de un sonido ya destruido
+    if (current && !current.fade.isDestroyed()) current.fade.stop();
     current?.sound.destroy();
     const key = `music-${track}`;
     if (!scene.cache.audio.exists(key)) {
@@ -54,8 +56,8 @@ export const Music = {
     }
     const sound = scene.sound.add(key, { loop: true, volume: 0, mute: muted }) as MusicSound;
     sound.play();
-    scene.tweens.add({ targets: sound, volume: VOLUME, duration: FADE_IN_MS });
-    current = { track, sound };
+    const fade = scene.tweens.add({ targets: sound, volume: VOLUME, duration: FADE_IN_MS });
+    current = { track, sound, fade };
   },
 
   setDucked(ducked: boolean): void {
