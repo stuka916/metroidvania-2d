@@ -4,6 +4,7 @@ import { PreloadScene } from '../scenes/PreloadScene';
 import { MainMenuScene } from '../scenes/MainMenuScene';
 import { MainScene } from '../scenes/MainScene';
 import { PauseScene } from '../scenes/PauseScene';
+import { EndingScene } from '../scenes/EndingScene';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,            // WebGL si está disponible, si no Canvas
@@ -24,5 +25,5 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     },
   },
   // La primera escena de la lista es la que arranca: Preload → menú principal → juego (+ pausa encima)
-  scene: [PreloadScene, MainMenuScene, MainScene, PauseScene],
+  scene: [PreloadScene, MainMenuScene, MainScene, PauseScene, EndingScene],
 };
