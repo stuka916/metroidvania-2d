@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { SCENES } from '../config/sceneKeys';
+import { Controls } from '../input/controls';
 import { Menu } from '../ui/Menu';
 import type { LevelData } from './MainScene';
 
@@ -8,8 +9,7 @@ import type { LevelData } from './MainScene';
 // la escena de juego deja de actualizarse —física, enemigos, temporizadores— pero se sigue dibujando debajo
 export class PauseScene extends Phaser.Scene {
   private level!: LevelData;
-  private escKey!: Phaser.Input.Keyboard.Key;
-  private pKey!: Phaser.Input.Keyboard.Key;
+  private controls!: Controls<'pause'>;
 
   constructor() {
     super({ key: SCENES.PAUSE });
@@ -27,21 +27,18 @@ export class PauseScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 190, 'PAUSA', { fontFamily: 'monospace', fontSize: '40px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5);
 
-    new Menu(this, GAME_WIDTH / 2, 290, [
+    const options = [
       { label: 'Reanudar', onSelect: () => this.resumeGame() },
       { label: 'Reiniciar zona', onSelect: () => this.restartZone() },
       { label: 'Menú principal', onSelect: () => this.goToMainMenu() },
-    ]);
+    ];
+    new Menu(this, GAME_WIDTH / 2, 290, options, () => this.resumeGame());
 
-    const keyboard = this.input.keyboard!;
-    this.escKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
-    this.pKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P);
+    this.controls = new Controls(this, ['pause']);
   }
 
   update(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.escKey) || Phaser.Input.Keyboard.JustDown(this.pKey)) {
-      this.resumeGame();
-    }
+    if (this.controls.justDown('pause')) this.resumeGame();
   }
 
   private resumeGame(): void {

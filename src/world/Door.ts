@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
 import type { MapKey } from '../config/assets';
+import { controlLabels, onControlLabels } from '../input/controls';
 
 const TEXTURE_KEY = 'door';
 const WIDTH = 40;
 const HEIGHT = 64;
 const LOCKED_TINT = 0x777788;
-const OPEN_TEXT = 'W';
 const LOCKED_TEXT = 'Cerrada · vence al jefe';
 
-// Puerta que lleva a otra zona: al pulsar W delante de ella se carga targetMap
+// Puerta que lleva a otra zona: al pulsar W (o arriba en el mando) delante de ella se carga targetMap
 // y el jugador aparece en el spawn targetSpawn de ese mapa
 export class Door extends Phaser.GameObjects.Image {
   readonly targetMap: MapKey;
@@ -26,9 +26,9 @@ export class Door extends Phaser.GameObjects.Image {
     this.targetMap = targetMap;
     this.targetSpawn = targetSpawn;
 
-    // Indicador "W" que flota sobre la puerta cuando el jugador está delante
+    // Indicador con la tecla o el botón, que flota sobre la puerta cuando el jugador está delante
     this.prompt = scene.add
-      .text(x, y - HEIGHT / 2 - 14, OPEN_TEXT, {
+      .text(x, y - HEIGHT / 2 - 14, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#1d1d2b',
@@ -39,6 +39,7 @@ export class Door extends Phaser.GameObjects.Image {
       .setVisible(false);
 
     scene.tweens.add({ targets: this.prompt, y: this.prompt.y - 4, duration: 400, yoyo: true, repeat: -1 });
+    onControlLabels(this, () => this.updatePrompt());
   }
 
   private static createPlaceholderTexture(scene: Phaser.Scene): void {
@@ -67,7 +68,11 @@ export class Door extends Phaser.GameObjects.Image {
     if (locked) this.setTint(LOCKED_TINT);
     else this.clearTint();
 
-    this.prompt.setText(locked ? LOCKED_TEXT : OPEN_TEXT);
+    this.updatePrompt();
+  }
+
+  private updatePrompt(): void {
+    this.prompt.setText(this.locked ? LOCKED_TEXT : controlLabels().interact);
     // Que el cartel no se salga del mapa
     const { left, right } = this.scene.physics.world.bounds;
     const margin = this.prompt.width / 2 + 4;

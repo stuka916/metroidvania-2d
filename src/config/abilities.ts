@@ -1,3 +1,5 @@
+import type { ControlLabels } from '../input/controls';
+
 // Habilidades que Finn desbloquea durante la partida (las de Jake y las que encuentra). Un solo sitio con su nombre, el flag
 // persistente que las guarda (state/worldState.ts) y la ayuda que se enseña al conseguirlas
 
@@ -5,20 +7,20 @@ export const JAKE_ABILITIES = {
   glider: {
     flag: 'jakeGliderUnlocked',
     name: 'Jake Ala Delta',
-    hint: 'Tras el doble salto, mantén ESPACIO para planear',
-    hudLabel: 'Planeo: mantener ESPACIO',
+    hint: (c: ControlLabels) => `Tras el doble salto, mantén ${c.jump} para planear`,
+    hudLabel: (c: ControlLabels) => `Planeo: mantener ${c.jump}`,
   },
   grapple: {
     flag: 'jakeGrappleUnlocked',
     name: 'Jake Gancho',
-    hint: 'Pulsa K cerca de un anclaje para lanzarte hacia él',
-    hudLabel: 'Gancho: K',
+    hint: (c: ControlLabels) => `Pulsa ${c.grapple} cerca de un anclaje para lanzarte hacia él`,
+    hudLabel: (c: ControlLabels) => `Gancho: ${c.grapple}`,
   },
   slam: {
     flag: 'slamUnlocked',
     name: 'Golpe resonante',
-    hint: 'En el aire, S + J: caes en picado y rompes suelos agrietados',
-    hudLabel: 'Golpe resonante: S + J en el aire',
+    hint: (c: ControlLabels) => `En el aire, ${c.down} + ${c.attack}: caes en picado y rompes suelos agrietados`,
+    hudLabel: (c: ControlLabels) => `Golpe resonante: ${c.down} + ${c.attack} en el aire`,
   },
 } as const;
 

@@ -3,26 +3,29 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants';
 import { SCENES } from '../config/sceneKeys';
 import { continueGame, hasSave, startNewGame, type Checkpoint } from '../state/saveGame';
 import { Music } from '../audio/Music';
+import { Pad } from '../input/gamepad';
+import { onControlLabels } from '../input/controls';
 import { Menu, type MenuOption } from '../ui/Menu';
 import { createTitleArt } from '../ui/TitleArt';
 
 const FADE_MS = 300;
-// Panel de controles: teclas a la izquierda de esta columna y acciones a la derecha
+// Panel de controles: teclas o botones a la izquierda de esta columna y acciones a la derecha
 const CONTROLS_COLUMN_X = GAME_WIDTH / 2 - 70;
 
-const CONTROLS: [string, string][] = [
-  ['A / D', 'Moverse'],
-  ['ESPACIO', 'Saltar (otra vez en el aire: doble salto)'],
-  ['Contra una pared', 'Mantén la dirección para deslizarte'],
-  ['ESPACIO en pared', 'Wall jump'],
-  ['SHIFT', 'Dash'],
-  ['J', 'Atacar (también activa palancas)'],
-  ['ESPACIO mantenido', 'Planear tras el doble salto (con Jake)'],
-  ['K', 'Gancho hacia un anclaje (con Jake)'],
-  ['S + J en el aire', 'Golpe resonante (al conseguirlo)'],
-  ['W', 'Entrar por una puerta / descansar'],
-  ['ESC / P', 'Pausa'],
-  ['M', 'Quitar o poner la música'],
+// [teclado, mando, acción]
+const CONTROLS: [string, string, string][] = [
+  ['A / D', 'Joystick / cruceta', 'Moverse'],
+  ['ESPACIO', '✕', 'Saltar (otra vez en el aire: doble salto)'],
+  ['Contra una pared', 'Contra una pared', 'Mantén la dirección para deslizarte'],
+  ['ESPACIO en pared', '✕ en pared', 'Wall jump'],
+  ['SHIFT', 'R2 / 〇', 'Dash'],
+  ['J', '☐', 'Atacar (también activa palancas)'],
+  ['ESPACIO mantenido', '✕ mantenido', 'Planear tras el doble salto (con Jake)'],
+  ['K', '△', 'Gancho hacia un anclaje (con Jake)'],
+  ['S + J en el aire', 'Abajo + ☐ en el aire', 'Golpe resonante (al conseguirlo)'],
+  ['W', 'Arriba', 'Entrar por una puerta / descansar'],
+  ['ESC / P', 'OPTIONS', 'Pausa'],
+  ['M', 'M (teclado)', 'Quitar o poner la música'],
 ];
 
 export class MainMenuScene extends Phaser.Scene {
@@ -62,15 +65,25 @@ export class MainMenuScene extends Phaser.Scene {
 
     this.controlsPanel = this.createControlsPanel().setVisible(false);
 
-    this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 30, 'W/S o flechas para elegir · ENTER para confirmar', {
+    const help = this.add
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 30, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#ffffff',
         stroke: '#10102a',
         strokeThickness: 4,
+        align: 'center',
+        lineSpacing: 2,
       })
       .setOrigin(0.5);
+    onControlLabels(help, () => help.setText(this.helpText()));
+  }
+
+  // El navegador no ve el mando hasta que se pulsa un botón: por eso se avisa mientras no aparece
+  private helpText(): string {
+    if (Pad.device === 'pad') return 'Joystick o cruceta para elegir · ✕ confirmar · 〇 volver';
+    const keyboard = 'W/S o flechas para elegir · ENTER para confirmar';
+    return Pad.isConnected ? keyboard : `${keyboard}\n¿Tienes un mando? Pulsa cualquier botón`;
   }
 
   // Empezar de nuevo borra la partida guardada: se pide confirmación, con "Cancelar" ya elegido
@@ -82,10 +95,16 @@ export class MainMenuScene extends Phaser.Scene {
         .setOrigin(0.5),
     );
     panel.add(
-      new Menu(this, GAME_WIDTH / 2, 440, [
-        { label: 'Cancelar', onSelect: () => this.showNewGameWarning(false) },
-        { label: 'Borrar y empezar', onSelect: () => this.startGame(() => startNewGame(this.registry)) },
-      ]),
+      new Menu(
+        this,
+        GAME_WIDTH / 2,
+        440,
+        [
+          { label: 'Cancelar', onSelect: () => this.showNewGameWarning(false) },
+          { label: 'Borrar y empezar', onSelect: () => this.startGame(() => startNewGame(this.registry)) },
+        ],
+        () => this.showNewGameWarning(false),
+      ),
     );
     return panel;
   }
@@ -96,14 +115,17 @@ export class MainMenuScene extends Phaser.Scene {
 
     panel.add(this.add.rectangle(GAME_WIDTH / 2, 395, 760, 300, 0x10102a, 0.95).setStrokeStyle(3, 0xffb300));
 
-    CONTROLS.forEach(([keys, action], i) => {
+    CONTROLS.forEach(([keyboard, pad, action], i) => {
       const y = 254 + i * 20;
-      panel.add(this.add.text(CONTROLS_COLUMN_X - 20, y, keys, { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0));
+      const keys = this.add.text(CONTROLS_COLUMN_X - 20, y, '', { ...lineStyle, color: '#ffeb3b' }).setOrigin(1, 0);
+      onControlLabels(keys, () => keys.setText(Pad.device === 'pad' ? pad : keyboard));
+      panel.add(keys);
       panel.add(this.add.text(CONTROLS_COLUMN_X, y, action, { ...lineStyle, color: '#ffffff' }));
     });
 
     // Un Menu dentro de otro contenedor: al ocultar el panel, el Menu deja de responder al teclado
-    panel.add(new Menu(this, GAME_WIDTH / 2, 520, [{ label: 'Volver', onSelect: () => this.showControls(false) }]));
+    const close = () => this.showControls(false);
+    panel.add(new Menu(this, GAME_WIDTH / 2, 520, [{ label: 'Volver', onSelect: close }], close));
     return panel;
   }
 
