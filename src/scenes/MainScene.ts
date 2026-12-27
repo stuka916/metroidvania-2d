@@ -20,6 +20,9 @@ import { HeartPickup } from '../world/HeartPickup';
 import { HealthHud } from '../ui/HealthHud';
 import { BossHealthBar } from '../ui/BossHealthBar';
 import { SoundFx } from '../audio/SoundFx';
+import { Music } from '../audio/Music';
+import { ZONES } from '../config/zones';
+import { Backdrop } from '../world/Backdrop';
 import { Effects } from '../effects/Effects';
 import { countHearts, hasWorldFlag, heartFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
 import { getCheckpoint, setCheckpoint, saveProgress } from '../state/saveGame';
@@ -150,6 +153,13 @@ export class MainScene extends Phaser.Scene {
 
     this.sfx = new SoundFx(this);
     this.effects = new Effects(this);
+
+    const zone = ZONES[this.level.map];
+    new Backdrop(this, zone.backdrop);
+    Music.play(this, zone.music);
+    // Al salir de la pausa vuelve a su volumen
+    this.events.on(Phaser.Scenes.Events.RESUME, this.restoreMusic, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.RESUME, this.restoreMusic, this));
 
     const map = this.createMap();
     this.projectiles = new ProjectilePool(this);
@@ -324,6 +334,7 @@ export class MainScene extends Phaser.Scene {
       this.bossBar = new BossHealthBar(this, GAME_WIDTH / 2, GAME_HEIGHT - BOSS_BAR_BOTTOM_MARGIN, boss.displayName);
       this.bossBar.setHealth(boss.healthRatio, 1);
       this.bossBar.show();
+      Music.play(this, 'boss');
     });
 
     boss.on(EnemyEvents.HEALTH_CHANGED, (health: number, maxHealth: number) => this.bossBar?.setHealth(health, maxHealth));
@@ -350,6 +361,7 @@ export class MainScene extends Phaser.Scene {
       this.sfx.play(SFX.DEATH, { x: boss.x });
       this.cameras.main.shake(400, 0.01);
       this.bossBar?.hide();
+      Music.play(this, ZONES[this.level.map].music);
       this.showBanner(`¡${boss.displayName} derrotado!`);
       this.unlockDoors();
     });
@@ -736,6 +748,11 @@ export class MainScene extends Phaser.Scene {
     // launch arranca PauseScene en paralelo (encima); pause congela esta escena: física, update y temporizadores
     this.scene.launch(SCENES.PAUSE, this.level);
     this.scene.pause();
+    Music.setDucked(true);
+  }
+
+  private restoreMusic(): void {
+    Music.setDucked(false);
   }
 
   private enterDoor(door: Door): void {
