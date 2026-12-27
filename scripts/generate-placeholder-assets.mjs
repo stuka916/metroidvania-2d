@@ -608,7 +608,7 @@ const FLOOR_Y = FLOOR_ROW * TILE;
 
 // Altura de cada entidad, para colocar su punto de aparición justo sobre el suelo
 // (la de los personajes con spritesheet es la de su body de colisión, no la del frame)
-const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40, heart: 24, flameGuard: 40 };
+const HEIGHTS = { player: 40, dummy: 36, gunter: 24, iceKing: 44, shooter: 32, lever: 24, pickup: 28, rest: 40, heart: 24, flameGuard: 40, brasalda: 92 };
 
 function tiledProperties(properties) {
   return Object.entries(properties).map(([name, value]) => ({
@@ -783,10 +783,13 @@ function level2() {
   });
 }
 
-// Zona 3: Reino de Fuego. Dos lagos de lava que piden las habilidades de Jake, y un corazón al final.
+// Zona 3: Reino de Fuego. Dos lagos de lava que piden las habilidades de Jake, un corazón y la sala de Brasalda.
 // Alcances de Finn sobre suelo llano: ~17 baldosas con doble salto y dash, ~28 si además planea
 function level3() {
-  const width = 110;
+  const width = 144;
+  // Sala de la jefa: barrera de entrada, 22 baldosas de pelea y, tras otra barrera, el premio
+  const ARENA_GATE = 115;
+  const REWARD_GATE = 138;
   const LAKE_1 = [16, 34]; // 19 baldosas: hace falta el ala delta
   const LAKE_2 = [54, 87]; // 34 baldosas bajo un techo macizo: ni planeando se llega, hace falta el gancho
   const LAVA_Y = FLOOR_Y + 10;
@@ -805,6 +808,11 @@ function level3() {
       [95, 98, 14, 14, T.WOOD], // subida hasta el corazón
       [102, 105, 10, 10, T.WOOD],
       [95, 98, 6, 6, T.WOOD],
+      [ARENA_GATE - 3, ARENA_GATE, 1, 13, T.STONE],
+      [REWARD_GATE, width - 1, 1, 13, T.STONE],
+      [width - 1, width - 1, 14, 17, T.STONE],
+      [119, 121, 14, 14, T.WOOD], // refugios contra las ondas; Brasalda cabe por debajo
+      [132, 134, 14, 14, T.WOOD],
     ],
     objects: [
       point('spawn', 'from-level2', 4 * TILE, FLOOR_Y, HEIGHTS.player),
@@ -821,9 +829,14 @@ function level3() {
       point('grapple-anchor', 'anchor-fire-2', 67.5 * TILE, 14.5 * TILE, 0),
       point('grapple-anchor', 'anchor-fire-3', 75 * TILE, 14.5 * TILE, 0),
       point('grapple-anchor', 'anchor-fire-4', 82.5 * TILE, 14.5 * TILE, 0),
-      point('flame-guard', 'flame-guard-heart', 101 * TILE, FLOOR_Y, HEIGHTS.flameGuard, { patrolRange: 96 }),
+      point('flame-guard', 'flame-guard-heart', 100 * TILE, FLOOR_Y, HEIGHTS.flameGuard, { patrolRange: 64 }),
       point('fire-sprite', 'fire-sprite-heart', 100 * TILE, 6.5 * TILE, 0),
       point('heart', 'heart-fire', 96.5 * TILE, 6 * TILE - 8, HEIGHTS.heart),
+      point('rest', 'rest-fire-east', 110.7 * TILE, FLOOR_Y, HEIGHTS.rest),
+      rect('gate', 'gate-arena', ARENA_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'brasalda', role: 'arena' }),
+      point('brasalda', 'brasalda', 131 * TILE, FLOOR_Y, HEIGHTS.brasalda, { maxHealth: 22 }),
+      rect('gate', 'gate-reward', REWARD_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'brasalda', role: 'reward' }),
+      point('heart', 'heart-brasalda', 141 * TILE, FLOOR_Y - 8, HEIGHTS.heart),
     ],
   });
 }
