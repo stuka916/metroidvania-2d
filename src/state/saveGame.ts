@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isMapKey, type MapKey } from '../config/assets';
+import { getPlayTime, setPlayTime } from './playTime';
 import { getWorldFlags, restoreWorldFlags, resetWorldFlags } from './worldState';
 
 // Partida guardada en el navegador (localStorage). Guarda los flags del mundo y el último punto de descanso.
@@ -20,6 +21,8 @@ export interface Checkpoint {
 interface SaveData extends Checkpoint {
   version: number;
   flags: string[];
+  // Opcional: las partidas anteriores a esta estadística no lo tienen
+  playMs?: number;
 }
 
 const START: Checkpoint = { map: 'level1', spawn: 'start' };
@@ -35,7 +38,7 @@ export function setCheckpoint(registry: Phaser.Data.DataManager, checkpoint: Che
 // Devuelve false si el navegador no deja guardar (almacenamiento bloqueado o lleno): el juego sigue igual
 export function saveProgress(registry: Phaser.Data.DataManager): boolean {
   const { map, spawn } = getCheckpoint(registry);
-  const data: SaveData = { version: SAVE_VERSION, map, spawn, flags: getWorldFlags(registry) };
+  const data: SaveData = { version: SAVE_VERSION, map, spawn, flags: getWorldFlags(registry), playMs: Math.round(getPlayTime(registry)) };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
@@ -67,6 +70,7 @@ export function continueGame(registry: Phaser.Data.DataManager): Checkpoint | nu
   if (!save) return null;
 
   restoreWorldFlags(registry, save.flags);
+  setPlayTime(registry, typeof save.playMs === 'number' ? save.playMs : 0);
   const checkpoint: Checkpoint = { map: save.map, spawn: save.spawn };
   setCheckpoint(registry, checkpoint);
   return checkpoint;
@@ -80,6 +84,7 @@ export function startNewGame(registry: Phaser.Data.DataManager): Checkpoint {
     // Sin acceso al almacenamiento tampoco hay nada que borrar
   }
   resetWorldFlags(registry);
+  setPlayTime(registry, 0);
   setCheckpoint(registry, START);
   return START;
 }

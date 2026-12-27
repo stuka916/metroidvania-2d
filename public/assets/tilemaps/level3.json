@@ -3223,7 +3223,14 @@
           "y": 556,
           "width": 0,
           "height": 0,
-          "point": true
+          "point": true,
+          "properties": [
+            {
+              "name": "ending",
+              "type": "bool",
+              "value": true
+            }
+          ]
         }
       ]
     }

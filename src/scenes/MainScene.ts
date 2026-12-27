@@ -26,6 +26,7 @@ import { ZONES } from '../config/zones';
 import { Backdrop } from '../world/Backdrop';
 import { Effects } from '../effects/Effects';
 import { countHearts, hasWorldFlag, heartFlag, setWorldFlag, isAbilityUnlocked, unlockAbility } from '../state/worldState';
+import { addPlayTime } from '../state/playTime';
 import { getCheckpoint, setCheckpoint, saveProgress } from '../state/saveGame';
 import { JAKE_ABILITIES, JAKE_ABILITY_LIST, parseJakeAbility, type JakeAbility } from '../config/abilities';
 import { DEBUG_ENABLED, DEBUG_UNLOCK_ABILITIES_KEY } from '../config/debug';
@@ -76,6 +77,9 @@ const LAVA_COLOR = 0xff8f00;
 const SAFE_GROUND_MARGIN = 20;
 // Tras descansar se ignora W un momento, para no amontonar carteles
 const REST_COOLDOWN_MS = 2200;
+// Tras coger el corazón final: un momento para celebrarlo antes del final del juego
+const ENDING_DELAY_MS = 1800;
+const ENDING_FADE_MS = 1200;
 
 // Suavizado de la cámara: 1 = pegada al jugador, valores bajos = más suave (0.1 ≈ alcanza el 10% de la distancia por frame)
 const CAMERA_LERP = 0.1;
@@ -105,6 +109,8 @@ export class MainScene extends Phaser.Scene {
   private restPoints: RestPoint[] = [];
   private lavas: Lava[] = [];
   private hearts: HeartPickup[] = [];
+  // Corazón que termina el juego (propiedad "ending" en Tiled)
+  private endingHeart: string | null = null;
   // Último suelo firme pisado: a donde vuelve Finn si cae en lava
   private safePosition = { x: 0, y: 0 };
   private grappleAnchors: GrappleAnchor[] = [];
@@ -147,6 +153,7 @@ export class MainScene extends Phaser.Scene {
     this.restPoints = [];
     this.lavas = [];
     this.hearts = [];
+    this.endingHeart = null;
     this.grappleAnchors = [];
     this.abilityPickups = [];
     this.bossBar = null;
@@ -177,7 +184,8 @@ export class MainScene extends Phaser.Scene {
     this.createHud(map);
   }
 
-  update(time: number): void {
+  update(time: number, delta: number): void {
+    addPlayTime(this.registry, delta);
     if (this.isTransitioning) return;
 
     if (this.pauseKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
@@ -296,6 +304,7 @@ export class MainScene extends Phaser.Scene {
           // Ya recogido en esta partida: no vuelve a aparecer
           if (!hasWorldFlag(this.registry, heartFlag(this.level.map, object.name))) {
             this.hearts.push(new HeartPickup(this, x, y, object.name));
+            if (getTiledProperty<boolean>(object, 'ending')) this.endingHeart = object.name;
           }
           break;
         case 'rest':
@@ -773,6 +782,7 @@ export class MainScene extends Phaser.Scene {
       this.sfx.play(SFX.ABILITY, { x: heart.x });
       this.effects.burst(heart.x, heart.y, HEART_COLOR, 20);
       this.showBanner('¡Vida máxima +1!');
+      if (heart.name === this.endingHeart) this.time.delayedCall(ENDING_DELAY_MS, () => this.finishGame());
       heart.destroy();
     }
   }
@@ -846,6 +856,14 @@ export class MainScene extends Phaser.Scene {
     const next: LevelData = { map: door.targetMap, spawn: door.targetSpawn, health: this.player.health };
     this.cameras.main.fadeOut(ZONE_FADE_MS, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart(next));
+  }
+
+  private finishGame(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.player.setVelocity(0, 0).setActive(false);
+    this.cameras.main.fadeOut(ENDING_FADE_MS, 255, 243, 214);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(SCENES.ENDING));
   }
 
   private handlePlayerDeath(): void {

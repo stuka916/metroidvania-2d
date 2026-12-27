@@ -5,4 +5,5 @@ export const SCENES = {
   MAIN_MENU: 'MainMenuScene',
   GAME: 'MainScene',
   PAUSE: 'PauseScene',
+  ENDING: 'EndingScene',
 } as const;

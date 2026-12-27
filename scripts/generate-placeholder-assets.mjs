@@ -836,7 +836,7 @@ function level3() {
       rect('gate', 'gate-arena', ARENA_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'brasalda', role: 'arena' }),
       point('brasalda', 'brasalda', 131 * TILE, FLOOR_Y, HEIGHTS.brasalda, { maxHealth: 22 }),
       rect('gate', 'gate-reward', REWARD_GATE * TILE, 14 * TILE, TILE, 4 * TILE, { boss: 'brasalda', role: 'reward' }),
-      point('heart', 'heart-brasalda', 141 * TILE, FLOOR_Y - 8, HEIGHTS.heart),
+      point('heart', 'heart-brasalda', 141 * TILE, FLOOR_Y - 8, HEIGHTS.heart, { ending: true }),
     ],
   });
 }
