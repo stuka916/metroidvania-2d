@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { onControlLabels } from '../input/controls';
 
 const TEXTURE_KEY = 'rest-point';
 const WIDTH = 30;
 // Igual que el body del jugador: así el punto de Tiled sirve también para que aparezca justo ahí
 const HEIGHT = 40;
 
-// Punto de descanso (BMO): al pulsar W delante de él, Finn se cura, se guarda la partida
+// Punto de descanso (BMO): al pulsar W (o △ en el mando) delante de él, Finn se cura, se guarda la partida
 // y pasa a ser donde reaparece al morir. name = nombre del objeto en Tiled
 export class RestPoint extends Phaser.GameObjects.Image {
   private prompt: Phaser.GameObjects.Text;
@@ -18,7 +19,7 @@ export class RestPoint extends Phaser.GameObjects.Image {
     this.setName(name).setDepth(-1);
 
     this.prompt = scene.add
-      .text(x, y - HEIGHT / 2 - 14, 'W · descansar', {
+      .text(x, y - HEIGHT / 2 - 14, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#1d1d2b',
@@ -27,8 +28,11 @@ export class RestPoint extends Phaser.GameObjects.Image {
       })
       .setOrigin(0.5)
       .setVisible(false);
-    // Que el cartel no se salga del mapa por la izquierda
-    this.prompt.x = Math.max(this.prompt.x, this.prompt.width / 2 + 4);
+    onControlLabels(this, ({ interact }) => {
+      this.prompt.setText(`${interact} · descansar`);
+      // Que el cartel no se salga del mapa por la izquierda
+      this.prompt.x = Math.max(x, this.prompt.width / 2 + 4);
+    });
 
     scene.tweens.add({ targets: this.prompt, y: this.prompt.y - 4, duration: 400, yoyo: true, repeat: -1 });
   }

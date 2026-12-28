@@ -14,6 +14,8 @@ import { Brasalda, BrasaldaEvents } from '../entities/Brasalda';
 import { Tanira, TaniraEvents } from '../entities/Tanira';
 import { CrackedBlock } from '../world/CrackedBlock';
 import type { TrackKey } from '../audio/tracks';
+import { Controls, controlLabels, onControlLabels } from '../input/controls';
+import { Pad } from '../input/gamepad';
 import { Projectile, ProjectilePool, type ProjectileShot } from '../entities/Projectile';
 import { Lever } from '../world/Lever';
 import { Gate } from '../world/Gate';
@@ -134,8 +136,7 @@ export class MainScene extends Phaser.Scene {
   private sfx!: SoundFx;
   private effects!: Effects;
 
-  private pauseKeys!: Phaser.Input.Keyboard.Key[];
-  private interactKey!: Phaser.Input.Keyboard.Key;
+  private controls!: Controls<'pause' | 'interact'>;
   // Solo existe en `npm run dev` (config/debug.ts)
   private debugUnlockKey: Phaser.Input.Keyboard.Key | null = null;
   // Durante un fundido (muerte o cambio de zona) se ignoran la pausa y las puertas
@@ -201,7 +202,7 @@ export class MainScene extends Phaser.Scene {
     addPlayTime(this.registry, delta);
     if (this.isTransitioning) return;
 
-    if (this.pauseKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+    if (this.controls.justDown('pause')) {
       this.openPause();
       return;
     }
@@ -688,11 +689,15 @@ export class MainScene extends Phaser.Scene {
     });
 
     player.on(PlayerEvents.SLAM_STARTED, () => playAtPlayer(SFX.DASH, -400));
-    player.on(PlayerEvents.SLAM_LANDED, () => this.resolveSlam());
+    player.on(PlayerEvents.SLAM_LANDED, () => {
+      this.resolveSlam();
+      Pad.rumble(0.6, 140);
+    });
 
     player.on(PlayerEvents.ATTACKED, () => playAtPlayer(SFX.ATTACK));
 
     player.on(PlayerEvents.DAMAGED, () => {
+      Pad.rumble(0.8, 200);
       playAtPlayer(SFX.HURT);
       this.effects.sparks(player.x, player.y, 8);
       this.cameras.main.shake(120, 0.006);
@@ -725,11 +730,8 @@ export class MainScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
-    const keyboard = this.input.keyboard!;
-    const { ESC, P, W } = Phaser.Input.Keyboard.KeyCodes;
-    this.pauseKeys = [keyboard.addKey(ESC), keyboard.addKey(P)];
-    this.interactKey = keyboard.addKey(W);
-    this.debugUnlockKey = DEBUG_ENABLED ? keyboard.addKey(DEBUG_UNLOCK_ABILITIES_KEY) : null;
+    this.controls = new Controls(this, ['pause', 'interact']);
+    this.debugUnlockKey = DEBUG_ENABLED ? this.input.keyboard!.addKey(DEBUG_UNLOCK_ABILITIES_KEY) : null;
   }
 
   // ───────────────────────────── Lógica por frame ─────────────────────────────
@@ -784,11 +786,11 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
-  // Puertas y puntos de descanso: se usan con W al estar delante
+  // Puertas y puntos de descanso: se usan con W (o △ en el mando) al estar delante
   private updateInteractions(time: number): void {
     // Se lee siempre, aunque no haya puerta: si no, una W pulsada lejos de la puerta
     // quedaría "pendiente" y se dispararía al llegar a ella
-    const interactPressed = Phaser.Input.Keyboard.JustDown(this.interactKey);
+    const interactPressed = this.controls.justDown('interact');
     // Body y no getBounds(): el frame del sprite es más grande que el personaje
     const { x, y, width, height } = this.player.body;
     const playerBounds = new Phaser.Geom.Rectangle(x, y, width, height);
@@ -919,7 +921,7 @@ export class MainScene extends Phaser.Scene {
 
     const { name, hint } = JAKE_ABILITIES[ability];
     this.showBanner(`¡${name}!`);
-    this.showBanner(hint, 16, BANNER_Y + 36);
+    this.showBanner(hint(controlLabels()), 16, BANNER_Y + 36);
   }
 
   private updateDebugKeys(): void {
@@ -989,11 +991,12 @@ export class MainScene extends Phaser.Scene {
     this.abilityHud = new AbilityHud(this, HUD_MARGIN, HUD_MARGIN + ABILITY_HUD_OFFSET_Y);
     this.abilityHud.setAbilities((ability) => this.player.hasAbility(ability));
 
-    this.add
-      .text(GAME_WIDTH - HUD_MARGIN, HUD_MARGIN, 'ESC · pausa', { fontFamily: 'monospace', fontSize: '14px', color: '#9e9eb8' })
+    const pauseHint = this.add
+      .text(GAME_WIDTH - HUD_MARGIN, HUD_MARGIN, '', { fontFamily: 'monospace', fontSize: '14px', color: '#9e9eb8' })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH);
+    onControlLabels(pauseHint, ({ pause }) => pauseHint.setText(`${pause} · pausa`));
 
     const zoneName = getTiledProperty<string>(map, 'zoneName');
     if (zoneName) this.showBanner(zoneName);

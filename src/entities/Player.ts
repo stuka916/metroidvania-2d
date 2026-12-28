@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { PLAYER_SHEET, PLAYER_ANIMS } from '../config/assets';
 import type { JakeAbility } from '../config/abilities';
+import { Controls } from '../input/controls';
 
 // Tamaño del cuerpo de colisión (el frame del spritesheet es mayor; ver applyBodySize)
 const BODY_WIDTH = 24;
@@ -71,7 +72,7 @@ const GRAPPLE_EXIT_VELOCITY_Y = -380;
 const GRAPPLE_EXIT_INPUT_LOCK_MS = 150;
 const GRAPPLE_COOLDOWN_MS = 350;
 
-// Golpe resonante: S + ataque en el aire. Cae recto; al aterrizar golpea alrededor y rompe suelos agrietados
+// Golpe resonante: abajo + ataque en el aire. Cae recto; al aterrizar golpea alrededor y rompe suelos agrietados
 const SLAM_SPEED = 720;
 const SLAM_TINT = 0xd1b3ff;
 
@@ -121,15 +122,7 @@ interface ActiveGrapple {
 
 type Direction = -1 | 1;
 
-interface PlayerKeys {
-  left: Phaser.Input.Keyboard.Key;
-  right: Phaser.Input.Keyboard.Key;
-  jump: Phaser.Input.Keyboard.Key;
-  dash: Phaser.Input.Keyboard.Key;
-  attack: Phaser.Input.Keyboard.Key;
-  grapple: Phaser.Input.Keyboard.Key;
-  down: Phaser.Input.Keyboard.Key;
-}
+const PLAYER_ACTIONS = ['left', 'right', 'down', 'jump', 'dash', 'attack', 'grapple'] as const;
 
 // Finn el Humano. Su aspecto sale de PLAYER_SHEET / PLAYER_ANIMATIONS (config/assets.ts)
 export class Player extends Phaser.Physics.Arcade.Sprite {
@@ -137,7 +130,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   readonly attackDamage = ATTACK_DAMAGE;
 
-  private keys: PlayerKeys;
+  private controls: Controls<(typeof PLAYER_ACTIONS)[number]>;
 
   private currentMaxHealth: number;
   private currentHealth: number;
@@ -197,17 +190,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .rectangle(0, 0, ATTACK_WIDTH, ATTACK_HEIGHT, ATTACK_COLOR, 0.45)
       .setVisible(false);
 
-    const keyboard = scene.input.keyboard!;
-    const { A, D, S, SPACE, SHIFT, J, K } = Phaser.Input.Keyboard.KeyCodes;
-    this.keys = {
-      left: keyboard.addKey(A),
-      right: keyboard.addKey(D),
-      jump: keyboard.addKey(SPACE),
-      dash: keyboard.addKey(SHIFT),
-      attack: keyboard.addKey(J),
-      grapple: keyboard.addKey(K),
-      down: keyboard.addKey(S),
-    };
+    this.controls = new Controls(scene, PLAYER_ACTIONS);
   }
 
   // El body no mide lo que el frame: se ajusta al personaje y se centra en el frame.
@@ -225,13 +208,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private updateControls(time: number): void {
-    // Leer las pulsaciones una vez por frame, siempre: JustDown/JustUp se "consumen" al consultarlos,
+    // Leer las pulsaciones una vez por frame, siempre: justDown/justUp se "consumen" al consultarlos,
     // así una pulsación hecha durante el dash no se dispara de golpe cuando termina
-    const jumpPressed = Phaser.Input.Keyboard.JustDown(this.keys.jump);
-    const jumpReleased = Phaser.Input.Keyboard.JustUp(this.keys.jump);
-    const dashPressed = Phaser.Input.Keyboard.JustDown(this.keys.dash);
-    const attackPressed = Phaser.Input.Keyboard.JustDown(this.keys.attack);
-    const grapplePressed = Phaser.Input.Keyboard.JustDown(this.keys.grapple);
+    const jumpPressed = this.controls.justDown('jump');
+    const jumpReleased = this.controls.justUp('jump');
+    const dashPressed = this.controls.justDown('dash');
+    const attackPressed = this.controls.justDown('attack');
+    const grapplePressed = this.controls.justDown('grapple');
 
     this.updateGroundState();
     this.updateAttack(time);
@@ -254,7 +237,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
-    if (attackPressed && this.keys.down.isDown && this.hasAbility('slam') && !this.isOnGround() && time >= this.hurtUntil) {
+    if (attackPressed && this.controls.isDown('down') && this.hasAbility('slam') && !this.isOnGround() && time >= this.hurtUntil) {
       this.startSlam();
       return;
     }
@@ -433,13 +416,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private handleHorizontalMovement(): void {
-    const { left, right } = this.keys;
+    const left = this.controls.isDown('left');
+    const right = this.controls.isDown('right');
     const speed = this.gliding ? GLIDE_MOVE_SPEED : MOVE_SPEED;
 
-    if (left.isDown && !right.isDown) {
+    if (left && !right) {
       this.setVelocityX(-speed);
       this.setFlipX(true);
-    } else if (right.isDown && !left.isDown) {
+    } else if (right && !left) {
       this.setVelocityX(speed);
       this.setFlipX(false);
     } else {
@@ -459,8 +443,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.wallDirection = this.getWallDirection();
 
     const pressingIntoWall =
-      (this.wallDirection === -1 && this.keys.left.isDown) ||
-      (this.wallDirection === 1 && this.keys.right.isDown);
+      (this.wallDirection === -1 && this.controls.isDown('left')) ||
+      (this.wallDirection === 1 && this.controls.isDown('right'));
 
     // Solo se desliza al caer: si aún sube pegado a la pared, el salto sigue su curso
     this.isWallSliding = pressingIntoWall && this.body.velocity.y > 0;
@@ -594,7 +578,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       !this.isOnGround() &&
       this.jumpsRemaining === 0 &&
       !this.isWallSliding &&
-      this.keys.jump.isDown &&
+      this.controls.isDown('jump') &&
       time >= this.hurtUntil;
 
     if (!this.gliding) {
